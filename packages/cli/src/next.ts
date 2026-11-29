@@ -177,10 +177,28 @@ export function withFlimsy<T extends Record<string, any> = Record<string, any>>(
       rules: {
         ...existingTurboRules,
         '*.tsx': {
-          loaders: [{ loader: loaderPath, options: { rootDir } }],
+          loaders: [
+            {
+              loader: loaderPath,
+              options: {
+                rootDir,
+                injectClientBootstrap: true,
+                apiUrl: `http://127.0.0.1:${port}`,
+              },
+            },
+          ],
         },
         '*.jsx': {
-          loaders: [{ loader: loaderPath, options: { rootDir } }],
+          loaders: [
+            {
+              loader: loaderPath,
+              options: {
+                rootDir,
+                injectClientBootstrap: true,
+                apiUrl: `http://127.0.0.1:${port}`,
+              },
+            },
+          ],
         },
       },
     },

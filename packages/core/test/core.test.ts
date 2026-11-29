@@ -674,5 +674,80 @@ export function Box({ className, active }: { className?: string; active: boolean
     expect(updated).not.toContain('dark:text-zinc-200');
     expect(updated).toContain('md:dark:hover:rounded-xl');
   });
+
+  it('skips React non-DOM built-in wrappers (Fragment, StrictMode, Suspense, Context.Provider) during injection', () => {
+    const code = `import React, { Fragment, StrictMode, Suspense } from 'react';
+export function App() {
+  return (
+    <StrictMode>
+      <ThemeContext.Provider value="dark">
+        <React.Fragment>
+          <Fragment>
+            <Suspense fallback={null}>
+              <div className="p-4"><Card /></div>
+            </Suspense>
+          </Fragment>
+        </React.Fragment>
+      </ThemeContext.Provider>
+    </StrictMode>
+  );
+}`;
+    const res = injectSourceLocations(code, '/workspace/src/App.tsx', { rootDir: '/workspace' });
+    expect(res.code).not.toContain('<StrictMode data-flimsy');
+    expect(res.code).not.toContain('<ThemeContext.Provider data-flimsy');
+    expect(res.code).not.toContain('<React.Fragment data-flimsy');
+    expect(res.code).not.toContain('<Fragment data-flimsy');
+    expect(res.code).not.toContain('<Suspense data-flimsy');
+    expect(res.code).toContain('<div data-flimsy-file="src/App.tsx"');
+    expect(res.code).toContain('<Card data-flimsy-file="src/App.tsx"');
+  });
+
+  it('extracts cn() and template literal classes in AI context, supports +/-1 line fallback, and blocks path traversal', async () => {
+    const samplePath = path.join(tempDir, 'ShadcnBtn.tsx');
+    await fs.writeFile(
+      samplePath,
+      `export function Btn({ active }: { active: boolean }) {\n  return (\n    <button className={cn('px-4 py-2 bg-zinc-900', active && 'ring-2')}>\n      <span className={\`text-sm font-medium \${active ? 'text-white' : ''}\`}>Save</span>\n    </button>\n  );\n}\n`,
+      'utf-8'
+    );
+
+    // 1. cn() extraction with +/- 1 line fallback (asking line 2 finds button on line 3)
+    const btnCtx = await extractAIElementContext({
+      filePath: 'ShadcnBtn.tsx',
+      line: 2,
+      column: 4,
+      rootDir: tempDir,
+    });
+    expect(btnCtx.tagName).toBe('button');
+    expect(btnCtx.currentClasses).toBe('px-4 py-2 bg-zinc-900');
+
+    // 2. Template literal extraction
+    const spanCtx = await extractAIElementContext({
+      filePath: 'ShadcnBtn.tsx',
+      line: 4,
+      column: 6,
+      rootDir: tempDir,
+    });
+    expect(spanCtx.currentClasses).toBe('text-sm font-medium');
+
+    // 3. Path traversal blocked on both extractAIElementContext and updateSourceFile
+    await expect(
+      extractAIElementContext({
+        filePath: '../../outside-secret.tsx',
+        line: 1,
+        column: 0,
+        rootDir: tempDir,
+      })
+    ).rejects.toThrow(/escapes the project root/i);
+
+    const escapeUpdate = await updateSourceFile({
+      filePath: '../../outside-secret.tsx',
+      line: 1,
+      column: 0,
+      rootDir: tempDir,
+      action: { type: 'delete-element' },
+    });
+    expect(escapeUpdate.success).toBe(false);
+    expect(escapeUpdate.error).toMatch(/escapes the project root/i);
+  });
 });
 

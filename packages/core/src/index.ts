@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './path-safety.js';
 export * from './presets.js';
 export * from './languages.js';
 export * from './markup-parser.js';

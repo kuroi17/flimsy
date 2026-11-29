@@ -1,5 +1,6 @@
 import readline from "node:readline";
 import {
+  clearSelectionState,
   extractAIElementContext,
   readSelectionState,
   updateSourceFile,
@@ -7,7 +8,7 @@ import {
 
 const MCP_SERVER_INFO = {
   name: "flimsy",
-  version: "0.5.0",
+  version: "0.5.1",
 };
 
 const MCP_TOOLS = [
@@ -198,6 +199,31 @@ const MCP_TOOLS = [
       required: ["preset"],
     },
   },
+  {
+    name: "flimsy_delete_element",
+    description:
+      "Delete an element from .tsx, .jsx, .vue, .svelte, .astro, or .html source code with pre-write syntax validation. Defaults to active Flimsy browser selection if file/line are omitted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        file: {
+          type: "string",
+          description:
+            "Optional path to source file (defaults to active selection)",
+        },
+        line: {
+          type: "number",
+          description:
+            "Optional 1-based line number (defaults to active selection)",
+        },
+        col: {
+          type: "number",
+          description:
+            "Optional 0-based column number (defaults to active selection or 0)",
+        },
+      },
+    },
+  },
 ];
 
 interface JsonRpcRequest {
@@ -322,6 +348,7 @@ export function createMcpHandler(rootDir: string = process.cwd()) {
               ...context,
               column: coords.col,
               selectedTargets: selection?.targets || [coords],
+              selectionUpdatedAt: selection?.updatedAt || null,
             }),
           };
         }
@@ -507,6 +534,45 @@ export function createMcpHandler(rootDir: string = process.cwd()) {
               col: coords.col,
               preset: args.preset,
               position,
+              mtime: res.mtime,
+            }),
+          };
+        }
+
+        if (toolName === "flimsy_delete_element") {
+          const usedLiveSelection = !(
+            typeof args.file === "string" &&
+            args.file &&
+            typeof args.line === "number"
+          );
+          const coords = await resolveTargetCoords(rootDir, args);
+          const res = await updateSourceFile({
+            filePath: coords.file,
+            line: coords.line,
+            column: coords.col,
+            rootDir,
+            force: true,
+            action: { type: "delete-element" },
+          });
+          if (!res.success) {
+            return {
+              jsonrpc: "2.0",
+              id,
+              result: errContent(res.error || "Failed to delete element"),
+            };
+          }
+          if (usedLiveSelection) {
+            await clearSelectionState(rootDir).catch(() => {});
+          }
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: okContent({
+              success: true,
+              deleted: true,
+              file: coords.file,
+              line: coords.line,
+              col: coords.col,
               mtime: res.mtime,
             }),
           };

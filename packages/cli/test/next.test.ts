@@ -41,6 +41,8 @@ describe('flimsy-dev/next: Next.js Adapter', () => {
 
     expect(wrapped.env.NEXT_PUBLIC_FLIMSY_URL).toBe('http://127.0.0.1:4199');
     expect(wrapped.turbopack.rules['*.tsx'].loaders[0].loader).toContain('next-loader.cjs');
+    expect(wrapped.turbopack.rules['*.tsx'].loaders[0].options.injectClientBootstrap).toBe(true);
+    expect(wrapped.turbopack.rules['*.tsx'].loaders[0].options.apiUrl).toBe('http://127.0.0.1:4199');
 
     const fakeWebpackConfig: any = {
       module: { rules: [] },
@@ -79,6 +81,36 @@ describe('flimsy-dev/next: Next.js Adapter', () => {
       pageSource
     );
     expect(vendorOut).toBe(pageSource);
+
+    // Turbopack client bootstrap auto-injection into App Router layout.tsx and 'use client' modules
+    const layoutSource = `export default function RootLayout({ children }: any) {\n  return <html><body>{children}</body></html>;\n}\n`;
+    const layoutOut = loader.call(
+      {
+        resourcePath: path.join(tempDir, 'app/layout.tsx'),
+        getOptions: () => ({
+          rootDir: tempDir,
+          injectClientBootstrap: true,
+          apiUrl: 'http://127.0.0.1:4199',
+        }),
+      },
+      layoutSource
+    );
+    expect(layoutOut).toContain('<script type="module" src="http://127.0.0.1:4199/@flimsy/client.js" async /></body>');
+
+    const clientCompSource = `'use client';\nexport function Counter() { return <button>1</button>; }\n`;
+    const clientOut = loader.call(
+      {
+        resourcePath: path.join(tempDir, 'components/Counter.tsx'),
+        getOptions: () => ({
+          rootDir: tempDir,
+          injectClientBootstrap: true,
+          apiUrl: 'http://127.0.0.1:4199',
+        }),
+      },
+      clientCompSource
+    );
+    expect(clientOut).toContain('__FLIMSY_NEXT_BOOTSTRAPPED__');
+    expect(clientOut).toContain('http://127.0.0.1:4199/@flimsy/client.js');
   });
 
   it('runs companion API server with localhost-only CORS and syncs Next.js TSX edits to disk', async () => {

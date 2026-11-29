@@ -57,3 +57,14 @@ export async function readSelectionState(
     return null;
   }
 }
+
+export async function clearSelectionState(rootDir: string): Promise<void> {
+  try {
+    const filePath = getSelectionStatePath(rootDir);
+    await fs.unlink(filePath);
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') {
+      throw err;
+    }
+  }
+}

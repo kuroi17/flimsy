@@ -5,6 +5,7 @@ import * as babelParser from '@babel/parser';
 import traversePkg from '@babel/traverse';
 import type { UpdateAction, UpdateResult, UpdateSourceOptions } from './types.js';
 import { buildInsertElementSnippet } from './presets.js';
+import { resolveSafeProjectPath } from './path-safety.js';
 import { detectLanguage, isMarkupLanguage } from './languages.js';
 import { applyMarkupActions, extractMarkupSnippets } from './markup-updater.js';
 
@@ -45,18 +46,17 @@ export async function extractJSXSnippets(
   targets: Array<{ filePath: string; line: number; column: number }>,
   rootDir?: string
 ): Promise<{ success: boolean; snippets: string[]; error?: string }> {
-  const root = rootDir || process.cwd();
   const snippets: string[] = [];
   const byFile = new Map<string, Array<{ line: number; column: number }>>();
 
-  for (const t of targets) {
-    const resolved = path.isAbsolute(t.filePath) ? t.filePath : path.resolve(root, t.filePath);
-    const list = byFile.get(resolved) || [];
-    list.push({ line: t.line, column: t.column });
-    byFile.set(resolved, list);
-  }
-
   try {
+    for (const t of targets) {
+      const resolved = resolveSafeProjectPath(t.filePath, rootDir);
+      const list = byFile.get(resolved) || [];
+      list.push({ line: t.line, column: t.column });
+      byFile.set(resolved, list);
+    }
+
     for (const [resolvedPath, locs] of byFile.entries()) {
       const code = await fs.readFile(resolvedPath, 'utf-8');
       const lang = detectLanguage(resolvedPath);
@@ -119,10 +119,16 @@ function parseJSXSnippetNode(snippet: string): any {
 export async function updateSourceFile(
   options: UpdateSourceOptions
 ): Promise<UpdateResult> {
-  const root = options.rootDir || process.cwd();
-  const resolvedPath = path.isAbsolute(options.filePath)
-    ? options.filePath
-    : path.resolve(root, options.filePath);
+  let resolvedPath: string;
+  try {
+    resolvedPath = resolveSafeProjectPath(options.filePath, options.rootDir);
+  } catch (err: any) {
+    return {
+      success: false,
+      filePath: options.filePath,
+      error: err.message,
+    };
+  }
 
   let oldCode: string;
   let stats: any;

@@ -7,6 +7,8 @@ import {
   extractAIElementContext,
   resolveDesignHeuristic,
   writeSelectionState,
+  clearSelectionState,
+  resolveSafeProjectPath,
 } from 'flimsy-core';
 import { clientScript } from './client-script.js';
 
@@ -92,8 +94,16 @@ export async function handleFlimsyApiRequest(
     const url = new URL(urlStr, 'http://localhost');
     const file = url.searchParams.get('file');
     if (file) {
+      let fullPath: string;
       try {
-        const fullPath = path.resolve(rootDir, file);
+        fullPath = resolveSafeProjectPath(file, rootDir);
+      } catch (e: any) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ success: false, error: e.message }));
+        return true;
+      }
+      try {
         const stats = await fs.stat(fullPath);
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true, mtime: stats.mtimeMs }));
@@ -138,7 +148,9 @@ export async function handleFlimsyApiRequest(
   if (urlStr === '/__flimsy/api/selection' && req.method === 'POST') {
     try {
       const data = await readJsonBody(req);
-      if (data.primary && data.primary.file) {
+      if (data.clear === true || !data.primary?.file) {
+        await clearSelectionState(rootDir);
+      } else {
         await writeSelectionState(rootDir, {
           primary: data.primary,
           targets: Array.isArray(data.targets) ? data.targets : [data.primary],

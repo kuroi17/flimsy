@@ -262,6 +262,19 @@ describe('Vite Plugin Round-trip Integration', () => {
     expect(saved).not.toBeNull();
     expect(saved?.primary.file).toBe('src/components/Hero.tsx');
     expect(saved?.primary.line).toBe(9);
+
+    // Clearing selection removes stale temp state
+    const clearRes = await fetch(`${serverUrl}/__flimsy/api/selection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true }),
+    });
+    expect(clearRes.status).toBe(200);
+    expect(await readSelectionState(playgroundRoot)).toBeNull();
+
+    // Path traversal on /__flimsy/api/inspect is rejected with 403
+    const traversalRes = await fetch(`${serverUrl}/__flimsy/api/inspect?file=../../package.json`);
+    expect(traversalRes.status).toBe(403);
   });
 
   it('transforms Vue, Svelte, Astro, and Vanilla HTML while skipping virtual style/script queries', async () => {

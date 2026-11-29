@@ -35,7 +35,7 @@ if (command === 'mcp' && !values.help && !values.version) {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
       console.log(`v${pkg.version}`);
     } catch {
-      console.log('v0.5.0');
+      console.log('v0.5.1');
     }
     process.exit(0);
   }
@@ -77,6 +77,33 @@ Options:
       if (fs.existsSync(projectVitePath)) {
         viteModule = await import(pathToFileURL(projectVitePath).href);
       } else {
+        const isNextProject =
+          ['next.config.mjs', 'next.config.ts', 'next.config.js', 'next.config.cjs'].some((f) =>
+            fs.existsSync(path.resolve(cwd, f))
+          ) ||
+          (() => {
+            try {
+              const p = JSON.parse(fs.readFileSync(path.resolve(cwd, 'package.json'), 'utf-8'));
+              return Boolean(p.dependencies?.next || p.devDependencies?.next);
+            } catch {
+              return false;
+            }
+          })();
+
+        if (isNextProject) {
+          console.log('\x1b[33m%s\x1b[0m', 'Next.js project detected. Use the built-in Next.js adapter:');
+          console.log(`
+  1. npm install -D flimsy-dev
+  2. Wrap your next.config.mjs / next.config.ts:
+
+     import { withFlimsy } from 'flimsy-dev/next';
+     export default withFlimsy({});
+
+  3. Run your normal dev server: npm run dev (works with both Webpack & Turbopack)
+`);
+          process.exit(0);
+        }
+
         try {
           viteModule = await import('vite');
         } catch {

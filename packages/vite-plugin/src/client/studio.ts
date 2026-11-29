@@ -963,6 +963,7 @@ function bootFlimsyStudio() {
   }
 
   function clearSelection() {
+    const hadSelection = Boolean(selectedTarget);
     if (selectedTarget) selectedTarget.contentEditable = "false";
     clearElementPreviewStates();
     setInsertPopoverOpen(false);
@@ -975,6 +976,15 @@ function bootFlimsyStudio() {
     panel.style.display = "none";
     colorModal.style.display = "none";
     fontModal.style.display = "none";
+    if (hadSelection) {
+      try {
+        fetch(API_BASE + "/__flimsy/api/selection", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clear: true }),
+        }).catch(() => {});
+      } catch {}
+    }
     renderFullLayersTree();
     updateSyncBadge();
   }

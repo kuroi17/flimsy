@@ -9,6 +9,32 @@ import { injectMarkupSourceLocations } from './markup-updater.js';
 // Handle Babel ESM / CJS interop
 const traverse = (traversePkg as any).default || traversePkg;
 
+// React & Next.js built-in non-DOM wrappers that reject unknown DOM attributes (e.g. React.Fragment warning)
+const SKIP_JSX_COMPONENTS = new Set([
+  'Fragment',
+  'React.Fragment',
+  'StrictMode',
+  'React.StrictMode',
+  'Suspense',
+  'React.Suspense',
+  'Profiler',
+  'React.Profiler',
+  'Provider',
+  'Consumer',
+  'Head',
+  'Html',
+  'Main',
+  'NextScript',
+  'Script',
+]);
+
+function shouldSkipJsxTag(tagName: string): boolean {
+  if (!tagName) return true;
+  if (SKIP_JSX_COMPONENTS.has(tagName)) return true;
+  if (tagName.endsWith('.Provider') || tagName.endsWith('.Consumer')) return true;
+  return false;
+}
+
 export function injectSourceLocations(
   code: string,
   id: string,
@@ -70,6 +96,10 @@ export function injectSourceLocations(
         const obj = node.name.object?.name || '';
         const prop = node.name.property?.name || '';
         tagName = `${obj}.${prop}`;
+      }
+
+      if (shouldSkipJsxTag(tagName)) {
+        return;
       }
 
       const isComponent = /^[A-Z]/.test(tagName);

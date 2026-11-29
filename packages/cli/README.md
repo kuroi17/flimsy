@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.0/assets/logo.jpg" alt="Flimsy Logo" width="140" />
+  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.1/assets/logo.jpg" alt="Flimsy Logo" width="140" />
 </p>
 
 <h1 align="center">Flimsy</h1>
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.0/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
+  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.1/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
 </p>
 
 ---
@@ -127,6 +127,7 @@ Exposed MCP tools:
 - `flimsy_update_text` — Updates element text content while preserving inline JSX expressions.
 - `flimsy_paste_elements` — Inserts validated JSX snippets `after` or `inside` a target element.
 - `flimsy_insert_element` — Creates and inserts starter elements (`box`, `text`, `button`, `image`) `inside`, `after`, or `before` a target element across JSX, Vue, Svelte, Astro, and HTML.
+- `flimsy_delete_element` — Deletes the selected or targeted element with pre-write syntax validation.
 
 ### Option 4: Install Agent Skill (`npx skills`)
 
@@ -178,6 +179,12 @@ Published as one unified npm package (**[`flimsy-dev`](https://www.npmjs.com/pac
 - **CLI Runner (`npx flimsy-dev dev`):** Zero-config development launcher.
 - **Vite Plugin (`flimsy-dev/vite`):** Development server plugin, Shadow DOM visual studio, and live sync API.
 - **AST Sync Engine:** JSX source coordinate injector (`magic-string`), deterministic file reconciler (`recast`), snippet extractor, and external edit conflict guard.
+
+---
+
+## Contributing
+
+Contributions, bug reports, and focused PRs are welcome. See [CONTRIBUTING.md](https://github.com/kuroi17/flimsy/blob/main/CONTRIBUTING.md) or open an issue on [GitHub Issues](https://github.com/kuroi17/flimsy/issues).
 
 ---
 

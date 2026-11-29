@@ -26,7 +26,7 @@
 
 ## Key Capabilities
 
-- **Multi-Language Frontend Support:** Works deterministically across **React, Next.js, Preact, SolidJS, Qwik, Vue JSX** (`.tsx`/`.jsx` with `className` and `class`), **Vue SFC** (`.vue`), **Svelte** (`.svelte`), **Astro** (`.astro`), and **Vanilla HTML / Angular / HTMX / Alpine** (`.html`/`.htm`). See [`LANGUAGE_SCALING_PLAN.md`](LANGUAGE_SCALING_PLAN.md).
+- **Multi-Language Frontend Support:** Works deterministically across **React, Next.js, Preact, SolidJS, Qwik, Vue JSX** (`.tsx`/`.jsx` with `className` and `class`), **Vue SFC** (`.vue`), **Svelte** (`.svelte`), **Astro** (`.astro`), and **Vanilla HTML / Angular / HTMX / Alpine** (`.html`/`.htm`).
 - **Insert & Delete Elements From Scratch:** Drop new starter elements (`Box`, `Text`, `Button`, `Image`) `Inside` or `After` any container from the `+` dock popover (`I`) or Layers panel, and write clean syntax-validated markup straight into your source files.
 - **Responsive Viewport & State Variant Editing:** Switch between `Full`, `Tablet (768px)`, and `Mobile (390px)` preview frames and target `Base`, `sm:`, `md:`, `lg:`, `hover:`, `focus:`, and `dark:` Tailwind variants with live optimistic preview and variant-isolated reconciliation.
 - **Zero AI Tokens for Standard Visual Edits:** Writes directly to your source files via deterministic AST & span reconciliation (`recast` + `magic-string`), preserving formatting, comments, directives, and dynamic expressions.
@@ -123,6 +123,7 @@ Exposed MCP tools:
 - `flimsy_update_text` — Updates element text content while preserving inline JSX expressions.
 - `flimsy_paste_elements` — Inserts validated JSX snippets `after` or `inside` a target element.
 - `flimsy_insert_element` — Creates and inserts starter elements (`box`, `text`, `button`, `image`) `inside`, `after`, or `before` a target element across JSX, Vue, Svelte, Astro, and HTML.
+- `flimsy_delete_element` — Deletes the selected or targeted element with pre-write syntax validation.
 
 ### Option 4: Install Agent Skill (`npx skills`)
 
@@ -174,6 +175,22 @@ Published as one unified npm package (**[`flimsy-dev`](packages/cli)**) bundling
 - **CLI Runner (`npx flimsy-dev dev`):** Zero-config development launcher ([`packages/cli`](packages/cli)).
 - **Vite Plugin (`flimsy-dev/vite`):** Development server plugin, Shadow DOM visual studio, and live sync API ([`packages/vite-plugin`](packages/vite-plugin)).
 - **AST Sync Engine:** JSX source coordinate injector (`magic-string`), deterministic file reconciler (`recast`), snippet extractor, and external edit conflict guard ([`packages/core`](packages/core)).
+
+---
+
+## Contributing
+
+Contributions are welcome — bug reports, framework edge cases, and focused PRs help make Flimsy sharper for everyone.
+
+```bash
+git clone https://github.com/kuroi17/flimsy.git
+cd flimsy
+pnpm install
+pnpm run build
+pnpm test
+```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the monorepo layout and PR guidelines, or open an issue on [GitHub Issues](https://github.com/kuroi17/flimsy/issues).
 
 ---
 

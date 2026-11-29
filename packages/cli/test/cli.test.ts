@@ -103,6 +103,24 @@ describe('flimsy CLI package exports', () => {
           arguments: { preset: 'button', position: 'after', text: 'Created via MCP' },
         },
       },
+      {
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: {
+          name: 'flimsy_get_selection',
+          arguments: { file: '../../outside.tsx', line: 1 },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: {
+          name: 'flimsy_delete_element',
+          arguments: { file: 'Card.tsx', line: 4, col: 6 },
+        },
+      },
     ];
 
     for (const req of requests) {
@@ -121,8 +139,8 @@ describe('flimsy CLI package exports', () => {
         .map((l) => l.trim())
         .filter(Boolean);
 
-      // Stdout must contain strictly valid JSON-RPC lines (7 requests with id; notification emits none)
-      expect(lines.length).toBe(7);
+      // Stdout must contain strictly valid JSON-RPC lines (9 requests with id; notification emits none)
+      expect(lines.length).toBe(9);
       for (const l of lines) {
         responses.push(JSON.parse(l));
       }
@@ -138,23 +156,25 @@ describe('flimsy CLI package exports', () => {
         'flimsy_update_text',
         'flimsy_paste_elements',
         'flimsy_insert_element',
+        'flimsy_delete_element',
       ]);
 
       const selRes = responses.find((r) => r.id === 3);
       const selPayload = JSON.parse(selRes.result.content[0].text);
       expect(selPayload.tagName).toBe('button');
       expect(selPayload.currentText).toBe('Click Me');
+      expect(typeof selPayload.selectionUpdatedAt).toBe('number');
 
       expect(responses.find((r) => r.id === 4).result.isError).toBeUndefined();
       expect(responses.find((r) => r.id === 5).result.isError).toBeUndefined();
       expect(responses.find((r) => r.id === 6).result.isError).toBeUndefined();
       expect(responses.find((r) => r.id === 7).result.isError).toBeUndefined();
+      // Path traversal must fail safely
+      expect(responses.find((r) => r.id === 8).result.isError).toBe(true);
+      expect(responses.find((r) => r.id === 9).result.isError).toBeUndefined();
 
       const updatedDisk = await fsp.readFile(samplePath, 'utf-8');
-      expect(updatedDisk).toContain('bg-zinc-950');
-      expect(updatedDisk).toContain('rounded-xl');
-      expect(updatedDisk).not.toContain('bg-blue-500');
-      expect(updatedDisk).toContain('Synced via MCP');
+      expect(updatedDisk).not.toContain('Synced via MCP');
       expect(updatedDisk).toContain('<span className="text-xs">Badge</span>');
       expect(updatedDisk).toContain('Created via MCP');
     } finally {

@@ -5,8 +5,34 @@ import * as babelParser from '@babel/parser';
 import traversePkg from '@babel/traverse';
 import { detectLanguage, isMarkupLanguage } from './languages.js';
 import { extractMarkupAIContext } from './markup-updater.js';
+import { resolveSafeProjectPath } from './path-safety.js';
 
 const traverse = (traversePkg as any).default || traversePkg;
+
+function extractStaticClassString(classAttr: any): string {
+  if (!classAttr || !classAttr.value) return '';
+  if (classAttr.value.type === 'StringLiteral') {
+    return (classAttr.value.value || '').trim();
+  }
+  if (classAttr.value.type === 'JSXExpressionContainer') {
+    const expr = classAttr.value.expression;
+    if (expr?.type === 'StringLiteral') {
+      return (expr.value || '').trim();
+    }
+    if (expr?.type === 'TemplateLiteral' && expr.quasis?.length > 0) {
+      return (expr.quasis[0]?.value?.raw || '').trim();
+    }
+    if (expr?.type === 'CallExpression' && Array.isArray(expr.arguments)) {
+      const strArg = expr.arguments.find((arg: any) => arg?.type === 'StringLiteral');
+      if (strArg) return (strArg.value || '').trim();
+      const tplArg = expr.arguments.find(
+        (arg: any) => arg?.type === 'TemplateLiteral' && arg.quasis?.length > 0
+      );
+      if (tplArg) return (tplArg.quasis[0]?.value?.raw || '').trim();
+    }
+  }
+  return '';
+}
 
 export interface AIContextOptions {
   filePath: string;
@@ -41,9 +67,7 @@ export async function extractAIElementContext(
   options: AIContextOptions
 ): Promise<ElementAIContext> {
   const root = options.rootDir || process.cwd();
-  const resolvedPath = path.isAbsolute(options.filePath)
-    ? options.filePath
-    : path.resolve(root, options.filePath);
+  const resolvedPath = resolveSafeProjectPath(options.filePath, options.rootDir);
   const relPath = path.relative(root, resolvedPath).replace(/\\/g, '/');
   const compName = path.basename(relPath).replace(/\.[jt]sx?$/, '');
 
@@ -85,6 +109,25 @@ export async function extractAIElementContext(
     },
   });
 
+  // Fallback within +/- 1 line when surrounding edits shifted coordinates slightly
+  if (!targetElementNode) {
+    traverse(ast, {
+      JSXElement(pathNode: any) {
+        const opening = pathNode.node.openingElement;
+        if (!opening || !opening.loc) return;
+
+        if (Math.abs(opening.loc.start.line - options.line) <= 1) {
+          const colDiff = Math.abs(opening.loc.start.column - options.column);
+          if (colDiff < minColDiff) {
+            minColDiff = colDiff;
+            targetElementNode = pathNode.node;
+            targetParentNode = pathNode.parentPath?.node || null;
+          }
+        }
+      },
+    });
+  }
+
   if (!targetElementNode) {
     throw new Error(
       `Could not find JSX element at line ${options.line}, col ${options.column} in ${options.filePath}`
@@ -97,24 +140,14 @@ export async function extractAIElementContext(
       ? recast.print(targetParentNode).code.slice(0, 300) + '...'
       : '';
 
-  // Extract current classes (supports both React `className` and SolidJS/Preact/Qwik `class`)
-  let currentClasses = '';
+  // Extract current classes (supports React `className`, SolidJS/Preact `class`, cn()/clsx(), and template literals)
   const classAttr = targetElementNode.openingElement.attributes?.find(
     (attr: any) =>
       attr.type === 'JSXAttribute' &&
       attr.name &&
       (attr.name.name === 'className' || attr.name.name === 'class')
   );
-  if (classAttr) {
-    if (classAttr.value?.type === 'StringLiteral') {
-      currentClasses = classAttr.value.value || '';
-    } else if (
-      classAttr.value?.type === 'JSXExpressionContainer' &&
-      classAttr.value.expression?.type === 'StringLiteral'
-    ) {
-      currentClasses = classAttr.value.expression.value || '';
-    }
-  }
+  const currentClasses = extractStaticClassString(classAttr);
 
   // Extract current text
   let currentText = '';
