@@ -17,6 +17,10 @@
 </p>
 
 <p align="center">
+  <a href="https://stackblitz.com/github/kuroi17/flimsy/tree/main/sandbox?file=src%2FApp.tsx"><img src="https://developer.stackblitz.com/img/open_in_stackblitz.svg" alt="Open in StackBlitz" /></a>
+</p>
+
+<p align="center">
   <img src="./assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
 </p>
 
