@@ -2,22 +2,27 @@ import React from 'react';
 
 export function Hero() {
   return (
-    <div className="py-12 text-center">
-      <span className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-sky-400 bg-sky-950/60 rounded-full border border-sky-800">
-        Localhost Visual Sync Engine
+    <section className="py-10 text-center">
+      <span className="inline-block px-3 py-1 text-xs font-medium tracking-wide text-zinc-600 bg-zinc-100 rounded-full border border-zinc-200">
+        Localhost Visual Sync Studio
       </span>
-      <h1 className="mt-4 text-4xl sm:text-5xl font-extrabold tracking-tight text-white">
-        Flimsy Visual Editor
+      <h1 className="mt-5 text-4xl sm:text-5xl font-bold tracking-tight text-zinc-950">
+        Build UI at the speed of sight
       </h1>
-      <p className="mt-4 max-w-2xl mx-auto text-base text-slate-400">
-        Direct UI changes synced directly to codebase without AI token overhead.
+      <p className="mt-4 max-w-xl mx-auto text-base text-zinc-500">
+        Visual editing synced directly to your React codebase without AI token overhead.
       </p>
-      <div className="mt-6 flex justify-center gap-4">
-        <button className="px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-medium rounded-lg shadow-md transition">
-          Test Button
+      <div className="mt-7 flex items-center justify-center gap-3">
+        <button className="px-6 py-3 bg-zinc-950 hover:bg-zinc-800 text-white text-sm font-medium rounded-lg transition">
+          Get Started
         </button>
+        <a
+          href="#docs"
+          className="px-6 py-3 bg-white hover:bg-zinc-50 text-zinc-900 text-sm font-medium rounded-lg border border-zinc-200 transition"
+        >
+          Learn More
+        </a>
       </div>
-    </div>
+    </section>
   );
 }
-
