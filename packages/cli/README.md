@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.1/assets/logo.jpg" alt="Flimsy Logo" width="140" />
+  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.3/assets/logo.jpg" alt="Flimsy Logo" width="140" />
 </p>
 
 <h1 align="center">Flimsy</h1>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.1/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
+  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.3/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
 </p>
 
 ---
