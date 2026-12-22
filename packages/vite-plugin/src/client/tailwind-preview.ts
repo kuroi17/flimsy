@@ -94,6 +94,13 @@ export function buildPreviewRule(cls) {
   if (cls === 'text-transparent') return 'color: transparent;';
   if (cls === 'border-transparent') return 'border-color: transparent;';
 
+  // Semantic Tailwind v4 @theme & shadcn/ui design token colors (e.g. bg-primary, text-muted-foreground, border-border)
+  m = cls.match(/^(bg|text|border)-(background|foreground|card|card-foreground|popover|popover-foreground|primary|primary-foreground|secondary|secondary-foreground|muted|muted-foreground|accent|accent-foreground|destructive|destructive-foreground|border|input|ring|brand|surface)$/);
+  if (m) {
+    const prop = m[1] === 'bg' ? 'background-color' : (m[1] === 'text' ? 'color' : 'border-color');
+    return prop + ': var(--color-' + m[2] + ', var(--' + m[2] + '));';
+  }
+
   m = cls.match(/^w-(.+)$/);
   if (m) {
     const len = resolveTwLength(m[1]);
@@ -134,6 +141,10 @@ export function buildPreviewRule(cls) {
   if (cls === 'inline-flex') return 'display: inline-flex;';
   if (cls === 'block') return 'display: block;';
   if (cls === 'grid') return 'display: grid;';
+  if (cls === 'inline-grid') return 'display: inline-grid;';
+  m = cls.match(/^grid-cols-(\d+)$/);
+  if (m) return 'grid-template-columns: repeat(' + m[1] + ', minmax(0, 1fr));';
+  if (cls === 'grid-cols-none') return 'grid-template-columns: none;';
   if (cls === 'flex-row') return 'flex-direction: row;';
   if (cls === 'flex-col') return 'flex-direction: column;';
   if (cls === 'flex-row-reverse') return 'flex-direction: row-reverse;';
@@ -352,6 +363,7 @@ export function getClientClassCategory(base) {
   if (base.startsWith('backdrop-blur')) return 'backdrop-blur';
   if (/^blur(-none|-sm|-md|-lg|-xl|-2xl|-3xl|(\[[^\]]+\]))?$/.test(base)) return 'layer-blur';
   if (/^(block|inline-block|inline|flex|inline-flex|grid|inline-grid|hidden)$/.test(base)) return 'display';
+  if (/^grid-cols-/.test(base)) return 'grid-cols';
   if (/^flex-(row|col|row-reverse|col-reverse)$/.test(base)) return 'flex-dir';
   if (/^flex-(wrap|nowrap|wrap-reverse)$/.test(base)) return 'flex-wrap';
   if (base.startsWith('items-')) return 'items';
@@ -492,5 +504,178 @@ export function buildClassUpdateAction(origCls, nextCls) {
     removeClasses: removed,
     mode: 'reconcile',
   };
+}
+
+const KNOWN_SEMANTIC_TOKENS = new Set([
+  'background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',
+  'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted',
+  'muted-foreground', 'accent', 'accent-foreground', 'destructive', 'destructive-foreground',
+  'border', 'input', 'ring', 'brand', 'surface',
+]);
+
+export interface DesignTokenSwatch {
+  name: string;
+  cssVar: string;
+  value: string;
+}
+
+/**
+ * Extracts semantic color design tokens from CSS custom properties (Tailwind v4 `--color-*`
+ * and shadcn/ui `--primary`, `--muted`, `--border`, etc.) without arbitrary noise.
+ */
+export function extractDesignTokensFromCssVars(
+  entries: Array<[string, string]>,
+): DesignTokenSwatch[] {
+  const seen = new Set<string>();
+  const tokens: DesignTokenSwatch[] = [];
+
+  for (const [rawVar, rawVal] of entries) {
+    const cssVar = (rawVar || '').trim();
+    const val = (rawVal || '').trim();
+    if (!cssVar.startsWith('--') || !val) continue;
+
+    let name = '';
+    if (cssVar.startsWith('--color-')) {
+      name = cssVar.slice('--color-'.length);
+    } else {
+      const candidate = cssVar.slice(2);
+      if (KNOWN_SEMANTIC_TOKENS.has(candidate)) {
+        name = candidate;
+      }
+    }
+
+    if (!name || seen.has(name)) continue;
+    // Skip Tailwind built-in palette scales (e.g. --color-slate-500) to keep semantic tokens concise
+    if (/^(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+$/.test(name)) {
+      continue;
+    }
+    seen.add(name);
+    tokens.push({ name, cssVar, value: val });
+    if (tokens.length >= 12) break;
+  }
+
+  return tokens;
+}
+
+export interface GrabContextInput {
+  tagName: string;
+  componentName?: string;
+  filePath: string;
+  line: string | number;
+  column?: string | number;
+  classes: string;
+  width?: number;
+  height?: number;
+  snippet?: string;
+  instruction?: string;
+}
+
+/**
+ * Formats a compact, token-efficient element context block for pasting directly into
+ * AI coding agents (Cursor, Claude Code, Antigravity, Windsurf).
+ */
+export function formatElementGrabContext(info: GrabContextInput): string {
+  const loc = info.column
+    ? `${info.filePath}:${info.line}:${info.column}`
+    : `${info.filePath}:${info.line}`;
+  const header = info.componentName
+    ? `${info.componentName} (<${info.tagName}>) — ${loc}`
+    : `<${info.tagName}> — ${loc}`;
+  const lines = [`Element: ${header}`];
+  if (info.instruction && info.instruction.trim()) {
+    lines.push(`Instruction: ${info.instruction.trim()}`);
+  }
+  if (info.width && info.height) {
+    lines.push(`Box: ${Math.round(info.width)}x${Math.round(info.height)}px`);
+  }
+  if (info.classes.trim()) {
+    lines.push(`Classes: ${info.classes.trim()}`);
+  }
+  if (info.snippet && info.snippet.trim()) {
+    lines.push('```tsx', info.snippet.trim(), '```');
+  }
+  return lines.join('\n');
+}
+
+const VISUAL_STYLE_CATEGORIES = new Set([
+  'bg-color', 'text-color', 'font-size', 'font-weight', 'font-family',
+  'text-align', 'line-height', 'letter-spacing', 'text-transform',
+  'border-radius', 'rounded-tl', 'rounded-tr', 'rounded-br', 'rounded-bl',
+  'border-width', 'border-style', 'border-color',
+  'border-width-t', 'border-width-r', 'border-width-b', 'border-width-l',
+  'box-shadow', 'backdrop-blur', 'layer-blur', 'opacity',
+  'padding', 'pt', 'pr', 'pb', 'pl',
+]);
+
+/**
+ * Extracts only visual styling Tailwind classes (fill, typography, border, radius, shadow,
+ * opacity, padding) for Figma-style Copy/Paste Style without touching layout/positioning.
+ */
+export function extractVisualStyleClasses(classesStr: string): string[] {
+  const tokens = (classesStr || '').split(/\s+/).filter(Boolean);
+  return tokens.filter((tok) => {
+    const idx = tok.lastIndexOf(':');
+    const base = idx === -1 ? tok : tok.slice(idx + 1);
+    if (/^(px|py)-/.test(base)) return true;
+    const cat = getClientClassCategory(base);
+    return Boolean(cat && VISUAL_STYLE_CATEGORIES.has(cat));
+  });
+}
+
+/**
+ * Reconciles pasted visual style classes onto a target element's existing classes,
+ * replacing conflicting categories cleanly (variant-aware).
+ */
+export function mergePastedStyleClasses(
+  targetClasses: string,
+  styleClasses: string[],
+): string {
+  let tokens = (targetClasses || '').split(/\s+/).filter(Boolean);
+  for (const incoming of styleClasses) {
+    const idx = incoming.lastIndexOf(':');
+    const prefix = idx === -1 ? '' : incoming.slice(0, idx);
+    const base = idx === -1 ? incoming : incoming.slice(idx + 1);
+    const cat = getClientClassCategory(base);
+    tokens = tokens.filter((existing) => {
+      if (existing === incoming) return false;
+      const eIdx = existing.lastIndexOf(':');
+      const ePref = eIdx === -1 ? '' : existing.slice(0, eIdx);
+      if (ePref !== prefix) return true;
+      const eBase = eIdx === -1 ? existing : existing.slice(eIdx + 1);
+      if (cat && getClientClassCategory(eBase) === cat) return false;
+      if (cat === 'padding' && /^(px|py|pt|pr|pb|pl)-/.test(eBase)) return false;
+      if (/^px-/.test(base) && /^px-/.test(eBase)) return false;
+      if (/^py-/.test(base) && /^py-/.test(eBase)) return false;
+      return true;
+    });
+    tokens.push(incoming);
+  }
+  return tokens.join(' ');
+}
+
+const PAD_SCALE: Array<[number, string]> = [
+  [0, '0'], [4, '1'], [8, '2'], [12, '3'], [16, '4'], [20, '5'],
+  [24, '6'], [28, '7'], [32, '8'], [40, '10'], [48, '12'], [64, '16'],
+  [80, '20'], [96, '24'],
+];
+
+/**
+ * Snaps a raw pixel value to the nearest standard Tailwind spacing scale class (e.g. `p-6`).
+ */
+export function pxToNearestTailwindSpacing(
+  px: number,
+  prefix: 'p' | 'px' | 'py' | 'gap' = 'p',
+): { cls: string; snappedPx: number } {
+  const clamped = Math.max(0, Math.min(96, px));
+  let best = PAD_SCALE[0];
+  let bestDist = Infinity;
+  for (const entry of PAD_SCALE) {
+    const d = Math.abs(entry[0] - clamped);
+    if (d < bestDist) {
+      bestDist = d;
+      best = entry;
+    }
+  }
+  return { cls: `${prefix}-${best[1]}`, snappedPx: best[0] };
 }
 

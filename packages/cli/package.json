@@ -1,6 +1,6 @@
 {
   "name": "flimsy-dev",
-  "version": "0.5.3",
+  "version": "0.6.1",
   "type": "module",
   "description": "Direct visual-to-code synchronization tool for React, Vue, Svelte, Astro, Solid, Angular, HTML, and Tailwind CSS with optional MCP bridge",
   "license": "MIT",
@@ -30,7 +30,6 @@
     "mcp"
   ],
   "files": [
-    "assets",
     "bin",
     "dist",
     "README.md",

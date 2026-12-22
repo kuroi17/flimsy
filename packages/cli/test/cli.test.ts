@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flimsy as namedFlimsy, default as defaultFlimsy } from '../src/index.js';
-import { injectSourceLocations, updateSourceFile, writeSelectionState } from '../src/index.js';
+import { injectSourceLocations, updateSourceFile, writeSelectionState, initFlimsyProject } from '../src/index.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -250,6 +250,41 @@ describe('flimsy CLI package exports', () => {
       expect(svelteDisk).toContain('{label}');
     } finally {
       await fsp.rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('auto-configures Next.js and Vite configs cleanly and idempotently via initFlimsyProject', async () => {
+    const nextDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'flimsy-init-next-'));
+    const viteDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'flimsy-init-vite-'));
+    try {
+      const nextCfg = path.join(nextDir, 'next.config.mjs');
+      await fsp.writeFile(nextCfg, 'const nextConfig = {};\nexport default nextConfig;\n', 'utf-8');
+      const r1 = initFlimsyProject(nextDir);
+      expect(r1.framework).toBe('nextjs');
+      expect(r1.changed).toBe(true);
+      const nextOut = await fsp.readFile(nextCfg, 'utf-8');
+      expect(nextOut).toContain("import { withFlimsy } from 'flimsy-dev/next';");
+      expect(nextOut).toContain('export default withFlimsy(nextConfig);');
+      // Idempotent second run
+      expect(initFlimsyProject(nextDir).changed).toBe(false);
+
+      const viteCfg = path.join(viteDir, 'vite.config.ts');
+      await fsp.writeFile(
+        viteCfg,
+        "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nexport default defineConfig({ plugins: [react()] });\n",
+        'utf-8'
+      );
+      const r2 = initFlimsyProject(viteDir);
+      expect(r2.framework).toBe('vite');
+      expect(r2.changed).toBe(true);
+      const viteOut = await fsp.readFile(viteCfg, 'utf-8');
+      expect(viteOut).toContain("import { flimsy } from 'flimsy-dev/vite';");
+      expect(viteOut).toContain('plugins: [flimsy(), react()]');
+      // Idempotent second run
+      expect(initFlimsyProject(viteDir).changed).toBe(false);
+    } finally {
+      await fsp.rm(nextDir, { recursive: true, force: true });
+      await fsp.rm(viteDir, { recursive: true, force: true });
     }
   });
 });

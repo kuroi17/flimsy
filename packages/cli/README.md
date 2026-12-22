@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.3/assets/logo.jpg" alt="Flimsy Logo" width="140" />
+  <img src="https://raw.githubusercontent.com/kuroi17/flimsy/main/assets/logo.jpg" alt="Flimsy Logo" width="140" />
 </p>
 
 <h1 align="center">Flimsy</h1>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/npm/flimsy-dev@0.5.3/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
+  <img src="https://raw.githubusercontent.com/kuroi17/flimsy/main/assets/demo.gif" alt="Flimsy Visual Studio Demo" width="860" />
 </p>
 
 ---
@@ -30,6 +30,11 @@
 
 ## Key Capabilities
 
+- **Project Design Token Swatches (Tailwind v4 `@theme` & shadcn/ui):** Automatically reads your `:root` CSS custom properties (`--primary`, `--muted`, `--accent`, `--border`, `--color-*`) and surfaces clickable semantic swatches in the Color Picker so edits write clean `bg-primary` / `text-muted-foreground` classes instead of arbitrary hex codes.
+- **1-Keystroke `Alt+C` Grab & `Alt+V` Point-and-Speak for AI Agents:** Click any element on localhost and press `Alt+C` to copy a tight context block (`file:line`, component name, dimensions, Tailwind classes, and exact JSX snippet) — or press `Alt+V` / click the Mic icon (Web Speech API, zero API keys) to attach a spoken instruction ready to paste into Cursor, Claude Code, Antigravity, or Windsurf.
+- **Figma-Style Copy/Paste Style & On-Canvas Padding Scrubbing:** Press `Ctrl+Alt+C` / `Ctrl+Alt+V` to copy and paste visual Tailwind classes (fill, radius, borders, shadow, padding) across elements, or drag the inner edge handle on canvas to scrub `p-*` padding directly on the Tailwind scale.
+- **First-Class CSS Grid & Auto Layout:** Switch cleanly between `Flex` and `Grid` (`grid-cols-1` through `grid-cols-4`), alignment matrix, gap, and per-side padding in one panel.
+- **1-Command Auto-Setup (`npx flimsy-dev init`):** Automatically wires `withFlimsy()` into `next.config.*` (Webpack & Turbopack) or `flimsy()` into `vite.config.*`.
 - **Multi-Language Frontend Support:** Works deterministically across **React, Next.js, Preact, SolidJS, Qwik, Vue JSX** (`.tsx`/`.jsx` with `className` and `class`), **Vue SFC** (`.vue`), **Svelte** (`.svelte`), **Astro** (`.astro`), and **Vanilla HTML / Angular / HTMX / Alpine** (`.html`/`.htm`).
 - **Insert & Delete Elements From Scratch:** Drop new starter elements (`Box`, `Text`, `Button`, `Image`) `Inside` or `After` any container from the `+` dock popover (`I`) or Layers panel, and write clean syntax-validated markup straight into your source files.
 - **Responsive Viewport & State Variant Editing:** Switch between `Full`, `Tablet (768px)`, and `Mobile (390px)` preview frames and target `Base`, `sm:`, `md:`, `lg:`, `hover:`, `focus:`, and `dark:` Tailwind variants with live optimistic preview and variant-isolated reconciliation.

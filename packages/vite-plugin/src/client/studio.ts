@@ -15,6 +15,11 @@ import {
   parseTranslatePx,
   parseInsetPx,
   buildClassUpdateAction,
+  extractDesignTokensFromCssVars,
+  formatElementGrabContext,
+  extractVisualStyleClasses,
+  mergePastedStyleClasses,
+  pxToNearestTailwindSpacing,
 } from "./tailwind-preview.js";
 import {
   createDockHTML,
@@ -305,9 +310,23 @@ function bootFlimsyStudio() {
   const vpMobileBtn = q<HTMLButtonElement>(dock, "#flimsy-vp-mobile");
   const undoBtn = q<HTMLButtonElement>(dock, "#flimsy-undo-btn");
   const redoBtn = q<HTMLButtonElement>(dock, "#flimsy-redo-btn");
+  const grabBtn = q<HTMLButtonElement>(dock, "#flimsy-grab-btn");
   const dockAiBtn = q<HTMLButtonElement>(dock, "#flimsy-dock-ai-btn");
   const zoomPillBtn = q<HTMLButtonElement>(dock, "#flimsy-zoom-pill");
   const dockSyncBadge = q<HTMLDivElement>(dock, "#flimsy-dock-sync-status");
+
+  // --- Floating Monochrome Toast ---
+  const toastEl = document.createElement("div");
+  toastEl.className = "flimsy-toast";
+  toastEl.id = "flimsy-toast";
+  shadow.appendChild(toastEl);
+  let toastTimer: any = null;
+  function showToast(msg: string) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
+  }
 
   // --- Insert New Element Floating Popover ---
   const insertPopover = document.createElement("div");
@@ -422,10 +441,78 @@ function bootFlimsyStudio() {
   const aiToggle = q<HTMLButtonElement>(panel, "#flimsy-ai-toggle");
   const aiDrawer = q<HTMLDivElement>(panel, "#flimsy-ai-drawer");
   const aiInput = q<HTMLInputElement>(panel, "#flimsy-ai-input");
+  const voiceBtn = q<HTMLButtonElement>(panel, "#flimsy-voice-btn");
   const aiGenerate = q<HTMLButtonElement>(panel, "#flimsy-ai-generate");
   const aiCopy = q<HTMLButtonElement>(panel, "#flimsy-ai-copy");
   const aiFeedback = q<HTMLDivElement>(panel, "#flimsy-ai-feedback");
   let currentAICopyPrompt = "";
+  let copiedStyleClasses: string[] = [];
+
+  const SpeechRecognitionCtor =
+    (window as any).SpeechRecognition ||
+    (window as any).webkitSpeechRecognition ||
+    null;
+  if (!SpeechRecognitionCtor) {
+    voiceBtn.style.display = "none";
+  }
+  let activeSpeechRec: any = null;
+  let isListeningVoice = false;
+
+  function toggleVoiceInput(autoGrabForAI = false) {
+    if (!SpeechRecognitionCtor) {
+      showToast("Voice input requires Chrome or Edge (Web Speech API)");
+      return;
+    }
+    if (isListeningVoice && activeSpeechRec) {
+      try {
+        activeSpeechRec.stop();
+      } catch {}
+      isListeningVoice = false;
+      voiceBtn.classList.remove("recording");
+      return;
+    }
+    const rec = new SpeechRecognitionCtor();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    activeSpeechRec = rec;
+    isListeningVoice = true;
+    voiceBtn.classList.add("recording");
+    showToast(
+      autoGrabForAI
+        ? "Point & Speak: listening for AI note..."
+        : "Listening... speak your UI edit",
+    );
+
+    rec.onresult = async (ev: any) => {
+      const transcript = (ev?.results?.[0]?.[0]?.transcript || "").trim();
+      if (!transcript) return;
+      aiInput.value = transcript;
+      if (autoGrabForAI && selectedTarget) {
+        await grabElementForAI(transcript);
+      } else {
+        showToast('Heard: "' + transcript + '"');
+      }
+    };
+    rec.onerror = () => {
+      showToast("Voice input stopped — check mic permission");
+    };
+    rec.onend = () => {
+      isListeningVoice = false;
+      voiceBtn.classList.remove("recording");
+      activeSpeechRec = null;
+    };
+    try {
+      rec.start();
+    } catch {
+      isListeningVoice = false;
+      voiceBtn.classList.remove("recording");
+    }
+  }
+
+  voiceBtn.addEventListener("click", () => {
+    toggleVoiceInput(false);
+  });
 
   const colorTrigger = q<HTMLDivElement>(panel, "#flimsy-color-trigger");
   const colorThumb = q<HTMLDivElement>(panel, "#flimsy-color-thumb");
@@ -454,6 +541,9 @@ function bootFlimsyStudio() {
   );
   const colorCloseBtn = q<HTMLButtonElement>(colorModal, "#flimsy-color-close");
   const docColorsGrid = q<HTMLDivElement>(colorModal, "#flimsy-doc-colors");
+  const tokensSection = q<HTMLDivElement>(colorModal, "#flimsy-tokens-section");
+  const tokensGrid = q<HTMLDivElement>(colorModal, "#flimsy-tokens-grid");
+  const gridColsRow = q<HTMLDivElement>(panel, "#flimsy-grid-cols-row");
 
   const fontTrigger = q<HTMLButtonElement>(panel, "#flimsy-font-trigger");
   const currentFontName = q<HTMLSpanElement>(
@@ -885,6 +975,12 @@ function bootFlimsyStudio() {
       const cls = btn.getAttribute("data-class");
       if (cls) btn.classList.toggle("active", tokens.includes(scoped(cls)));
     });
+
+    const isGridMode =
+      tokens.includes(scoped("grid")) ||
+      tokens.includes(scoped("inline-grid")) ||
+      scopedTokens.some((t) => t.startsWith("grid-cols-"));
+    gridColsRow.style.display = isGridMode ? "flex" : "none";
 
     panel.querySelectorAll(".align-cell").forEach((cell) => {
       const alignPairs = (cell.getAttribute("data-align") || "").split(" ");
@@ -1653,6 +1749,30 @@ function bootFlimsyStudio() {
       return;
     }
 
+    if (
+      isInspectActive &&
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === "c" || e.key === "C" || e.code === "KeyC")
+    ) {
+      e.preventDefault();
+      await grabElementForAI();
+      return;
+    }
+
+    if (
+      isInspectActive &&
+      e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === "v" || e.key === "V" || e.code === "KeyV")
+    ) {
+      e.preventDefault();
+      toggleVoiceInput(true);
+      return;
+    }
+
     if (e.key === "Escape") {
       if (isInsertPopoverOpen) {
         setInsertPopoverOpen(false);
@@ -1719,6 +1839,49 @@ function bootFlimsyStudio() {
       if (e.key === "a" || e.key === "A") {
         e.preventDefault();
         selectAllElements();
+        return;
+      }
+      if (
+        e.altKey &&
+        (e.key === "c" || e.key === "C") &&
+        selectedTarget
+      ) {
+        e.preventDefault();
+        copiedStyleClasses = extractVisualStyleClasses(
+          pendingClasses || selectedTarget.className || "",
+        );
+        showToast(
+          copiedStyleClasses.length > 0
+            ? "Copied style (" + copiedStyleClasses.length + " classes) — Ctrl+Alt+V to paste"
+            : "No visual style classes to copy",
+        );
+        return;
+      }
+      if (
+        e.altKey &&
+        (e.key === "v" || e.key === "V") &&
+        copiedStyleClasses.length > 0 &&
+        selectedTargets.length > 0
+      ) {
+        e.preventDefault();
+        let primaryNext = pendingClasses;
+        for (const el of selectedTargets) {
+          const st = getOrInitTargetState(el);
+          const merged = mergePastedStyleClasses(
+            st.pendingClasses || el.className || "",
+            copiedStyleClasses,
+          );
+          ensurePreviewRulesForClasses(merged);
+          el.className = merged;
+          st.pendingClasses = merged;
+          if (el === selectedTarget) primaryNext = merged;
+        }
+        pendingClasses = primaryNext;
+        classesRawInput.value = primaryNext;
+        updateActiveSegmentedUI(primaryNext);
+        updateAllSelectionBoxes();
+        pushHistory();
+        showToast("Pasted style (" + copiedStyleClasses.length + " classes)");
         return;
       }
       if ((e.key === "c" || e.key === "C") && selectedTargets.length > 0) {
@@ -1933,6 +2096,45 @@ function bootFlimsyStudio() {
   let startH = 0;
   let initialFontSize = 16;
   let initialDiag = 1;
+
+  const padHandle = q<HTMLDivElement>(highlightBox, "#flimsy-pad-handle");
+  padHandle.addEventListener("pointerdown", (e: PointerEvent) => {
+    if (!selectedTarget) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const cs = window.getComputedStyle(selectedTarget);
+    const startPadPx = Math.round(parseFloat(cs.paddingLeft) || 0);
+    const downX = e.clientX;
+    let lastAppliedCls = "";
+
+    const onPadMove = (ev: PointerEvent) => {
+      if (!selectedTarget) return;
+      const dx = (ev.clientX - downX) / canvasZoom;
+      const { cls, snappedPx } = pxToNearestTailwindSpacing(
+        startPadPx + dx,
+        "p",
+      );
+      if (cls !== lastAppliedCls) {
+        lastAppliedCls = cls;
+        applyOptimisticClass(cls, true);
+      }
+      dimPillSpan.textContent = cls + " (" + snappedPx + "px)";
+      updateAllSelectionBoxes();
+    };
+
+    const onPadUp = () => {
+      window.removeEventListener("pointermove", onPadMove);
+      window.removeEventListener("pointerup", onPadUp);
+      if (lastAppliedCls) {
+        pushHistory();
+        showToast("Padding set to " + lastAppliedCls);
+      }
+      updateAllSelectionBoxes();
+    };
+
+    window.addEventListener("pointermove", onPadMove);
+    window.addEventListener("pointerup", onPadUp);
+  });
 
   highlightBox.querySelectorAll(".handle").forEach((handle) => {
     handle.addEventListener("pointerdown", (e: PointerEvent) => {
@@ -3308,8 +3510,72 @@ function bootFlimsyStudio() {
         );
         if (!hasFlexOrGrid) applyOptimisticClass("flex", true);
       }
+      if (btn.getAttribute("data-auto-grid") === "1" && selectedTarget) {
+        const hasGrid = /\b(grid|inline-grid)\b/.test(
+          selectedTarget.className || "",
+        );
+        if (!hasGrid) applyOptimisticClass("grid", true);
+      }
       applyOptimisticClass(cls);
     });
+  });
+
+  async function grabElementForAI(instruction?: string) {
+    if (!selectedTarget) {
+      showToast("Select an element first to grab context (Alt+C)");
+      return;
+    }
+    const filePath = selectedTarget.getAttribute("data-flimsy-file") || "";
+    const line = selectedTarget.getAttribute("data-flimsy-line") || "1";
+    const column = selectedTarget.getAttribute("data-flimsy-col") || "";
+    const componentName = selectedTarget.getAttribute("data-flimsy-comp") || "";
+    const tagName = selectedTarget.tagName.toLowerCase();
+    const rect = selectedTarget.getBoundingClientRect();
+    let snippet = "";
+    try {
+      const res = await fetch(API_BASE + "/__flimsy/api/copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targets: [
+            {
+              filePath,
+              line: parseInt(line, 10),
+              column: parseInt(column || "0", 10),
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.snippets) && data.snippets[0]) {
+        snippet = data.snippets[0];
+      }
+    } catch {}
+
+    const block = formatElementGrabContext({
+      tagName,
+      componentName: componentName || undefined,
+      filePath,
+      line,
+      column: column || undefined,
+      classes: pendingClasses || selectedTarget.className || "",
+      width: rect.width,
+      height: rect.height,
+      snippet,
+      instruction,
+    });
+    try {
+      await navigator.clipboard.writeText(block);
+    } catch {}
+    showToast(
+      instruction
+        ? "Grabbed <" + tagName + "> + voice note for AI"
+        : "Grabbed <" + tagName + "> context for AI (Alt+C)",
+    );
+  }
+
+  grabBtn.addEventListener("click", () => {
+    grabElementForAI();
   });
 
   panel.querySelectorAll(".align-cell").forEach((cell) => {
@@ -3416,7 +3682,78 @@ function bootFlimsyStudio() {
     applyOptimisticClass(classToAdd, skipHistory);
   }
 
+  function populateDesignTokens() {
+    tokensGrid.innerHTML = "";
+    const entries: Array<[string, string]> = [];
+    const rootStyle = window.getComputedStyle(document.documentElement);
+
+    try {
+      for (const sheet of Array.from(document.styleSheets)) {
+        let rules: CSSRuleList;
+        try {
+          rules = sheet.cssRules;
+        } catch {
+          continue;
+        }
+        for (const rule of Array.from(rules)) {
+          const style = (rule as CSSStyleRule).style;
+          if (!style) continue;
+          for (let i = 0; i < style.length; i++) {
+            const prop = style[i];
+            if (prop && prop.startsWith("--")) {
+              const resolved = rootStyle.getPropertyValue(prop).trim() || style.getPropertyValue(prop).trim();
+              if (resolved) entries.push([prop, resolved]);
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const tokens = extractDesignTokensFromCssVars(entries);
+    if (tokens.length === 0) {
+      tokensSection.style.display = "none";
+      return;
+    }
+
+    tokensSection.style.display = "block";
+    tokens.forEach((tok) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "token-chip";
+      const prefix =
+        activeColorTarget === "text"
+          ? "text-"
+          : activeColorTarget === "stroke"
+            ? "border-"
+            : "bg-";
+      const twClass = prefix + tok.name;
+      chip.title = twClass + " (" + tok.cssVar + ")";
+
+      const sw = document.createElement("span");
+      sw.className = "token-swatch";
+      sw.style.background = "var(" + tok.cssVar + ")";
+
+      const lbl = document.createElement("span");
+      lbl.textContent = tok.name;
+
+      chip.appendChild(sw);
+      chip.appendChild(lbl);
+      chip.addEventListener("click", () => {
+        if (!selectedTarget) return;
+        if (activeColorTarget === "stroke") {
+          applyOptimisticClass("border", true);
+        }
+        applyOptimisticClass(twClass, false);
+        colorThumb.style.background = "var(" + tok.cssVar + ")";
+        colorHexLabel.textContent = twClass;
+        showToast("Applied token " + twClass);
+      });
+      tokensGrid.appendChild(chip);
+    });
+  }
+
   function populateDocumentColors() {
+    populateDesignTokens();
     docColorsGrid.innerHTML = "";
     const colors = new Set([
       "#ffffff",

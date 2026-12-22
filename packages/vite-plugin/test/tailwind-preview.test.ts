@@ -12,6 +12,11 @@ import {
   hsvToRgb,
   rgbToHex,
   buildClassUpdateAction,
+  extractDesignTokensFromCssVars,
+  formatElementGrabContext,
+  extractVisualStyleClasses,
+  mergePastedStyleClasses,
+  pxToNearestTailwindSpacing,
 } from '../src/client/tailwind-preview.js';
 
 describe('Modular browser studio: tailwind-preview utilities', () => {
@@ -62,5 +67,64 @@ describe('Modular browser studio: tailwind-preview utilities', () => {
     expect(hoverDarkRule).toContain('data-flimsy-preview-dark="1"');
     expect(hoverDarkRule).toContain('data-flimsy-preview-state~="hover"');
     expect(hoverDarkRule).toContain('color: #ffffff;');
+  });
+
+  it('supports CSS Grid preview, semantic design token extraction, and AI grab formatting', () => {
+    expect(buildPreviewRule('grid')).toBe('display: grid;');
+    expect(buildPreviewRule('grid-cols-3')).toBe('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(getClientClassCategory('grid-cols-2')).toBe('grid-cols');
+    expect(buildPreviewRule('bg-primary')).toBe('background-color: var(--color-primary, var(--primary));');
+    expect(buildPreviewRule('border-border')).toBe('border-color: var(--color-border, var(--border));');
+
+    const tokens = extractDesignTokensFromCssVars([
+      ['--primary', '#18181b'],
+      ['--muted-foreground', '#71717a'],
+      ['--color-brand', '#0ea5e9'],
+      ['--color-zinc-500', '#71717a'], // raw palette scale should be skipped
+      ['--random-var', '12px'],
+    ]);
+    expect(tokens.map((t) => t.name)).toEqual(['primary', 'muted-foreground', 'brand']);
+
+    const grabbed = formatElementGrabContext({
+      tagName: 'button',
+      componentName: 'Hero',
+      filePath: 'src/components/Hero.tsx',
+      line: 16,
+      column: 9,
+      classes: 'px-6 py-3 bg-primary',
+      width: 120.4,
+      height: 44.2,
+      snippet: '<button className="px-6 py-3 bg-primary">Get Started</button>',
+    });
+    expect(grabbed).toContain('Hero (<button>) — src/components/Hero.tsx:16:9');
+    expect(grabbed).toContain('Box: 120x44px');
+    expect(grabbed).toContain('Classes: px-6 py-3 bg-primary');
+    expect(grabbed).toContain('```tsx');
+
+    // Point & Speak voice instruction formatting
+    const voiceGrab = formatElementGrabContext({
+      tagName: 'button',
+      filePath: 'src/components/Hero.tsx',
+      line: 16,
+      classes: 'px-6 py-3',
+      instruction: 'add a loading spinner when clicked',
+    });
+    expect(voiceGrab).toContain('Instruction: add a loading spinner when clicked');
+
+    // Figma-style Copy / Paste Style (visual classes only, preserves layout/positioning)
+    const styles = extractVisualStyleClasses('flex w-full mt-4 bg-zinc-950 text-white rounded-full shadow-md px-6 py-3');
+    expect(styles).toEqual(['bg-zinc-950', 'text-white', 'rounded-full', 'shadow-md', 'px-6', 'py-3']);
+    const merged = mergePastedStyleClasses('grid w-1/2 bg-white text-zinc-900 rounded-lg px-4', styles);
+    expect(merged).toContain('grid');
+    expect(merged).toContain('w-1/2');
+    expect(merged).toContain('bg-zinc-950');
+    expect(merged).not.toContain('bg-white');
+    expect(merged).toContain('rounded-full');
+    expect(merged).not.toContain('rounded-lg');
+
+    // On-canvas padding scrub scale snapping
+    expect(pxToNearestTailwindSpacing(23, 'p')).toEqual({ cls: 'p-6', snappedPx: 24 });
+    expect(pxToNearestTailwindSpacing(0, 'p')).toEqual({ cls: 'p-0', snappedPx: 0 });
+    expect(pxToNearestTailwindSpacing(120, 'p')).toEqual({ cls: 'p-24', snappedPx: 96 });
   });
 });
