@@ -35,7 +35,7 @@ if (command === 'mcp' && !values.help && !values.version) {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
       console.log(`v${pkg.version}`);
     } catch {
-      console.log('v0.5.1');
+      console.log('v0.6.0');
     }
     process.exit(0);
   }
@@ -47,6 +47,7 @@ Usage:
 
 Commands:
   dev               Launch development server with Flimsy visual editor (default)
+  init              Auto-configure Next.js (withFlimsy) or Vite (flimsy) config
   mcp               Start optional MCP stdio server for AI coding agents
   help              Show this help message
 
@@ -58,6 +59,13 @@ Options:
   -v, --version     Show version number
   -h, --help        Show help
 `);
+    process.exit(0);
+  }
+
+  if (command === 'init') {
+    const { initFlimsyProject } = await import('../dist/index.js');
+    const res = initFlimsyProject(process.cwd());
+    console.log(res.changed ? '\x1b[32m%s\x1b[0m' : '\x1b[33m%s\x1b[0m', res.message);
     process.exit(0);
   }
 
@@ -91,15 +99,11 @@ Options:
           })();
 
         if (isNextProject) {
-          console.log('\x1b[33m%s\x1b[0m', 'Next.js project detected. Use the built-in Next.js adapter:');
+          console.log('\x1b[33m%s\x1b[0m', 'Next.js project detected. Auto-configure it in one command:');
           console.log(`
   1. npm install -D flimsy-dev
-  2. Wrap your next.config.mjs / next.config.ts:
-
-     import { withFlimsy } from 'flimsy-dev/next';
-     export default withFlimsy({});
-
-  3. Run your normal dev server: npm run dev (works with both Webpack & Turbopack)
+  2. npx flimsy-dev init
+  3. npm run dev (works with both Webpack & Turbopack)
 `);
           process.exit(0);
         }

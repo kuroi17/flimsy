@@ -16,6 +16,7 @@ export function createDockHTML(): string {
       <div class="dock-divider"></div>
       <button class="dock-tool" id="flimsy-undo-btn" data-tip="Undo (Ctrl+Z)" aria-label="Undo" disabled>${ICONS.undo}</button>
       <button class="dock-tool" id="flimsy-redo-btn" data-tip="Redo (Ctrl+Y)" aria-label="Redo" disabled>${ICONS.redo}</button>
+      <button class="dock-tool" id="flimsy-grab-btn" data-tip="Grab for AI (Alt+C)" aria-label="Grab Element Context for AI">${ICONS.grab}</button>
       <button class="dock-tool" id="flimsy-dock-ai-btn" data-tip="AI Assist" aria-label="AI Assist">${ICONS.ai}</button>
       <div class="dock-divider"></div>
       <button class="zoom-pill" id="flimsy-zoom-pill" title="Zoom (Ctrl+Scroll, Ctrl+0 to reset)">100%</button>
@@ -140,11 +141,22 @@ export function createInspectorPanelHTML(): string {
     <div class="prop-section">
       <div class="prop-row-inline">
         <span class="prop-label">Layout</span>
-        <div class="segmented" id="seg-flex-dir" style="width: 148px;">
-          <button class="seg-btn" data-class="flex" title="Flex">Flex</button>
+        <div class="segmented" id="seg-flex-dir" style="width: 174px;">
+          <button class="seg-btn" data-class="flex" title="Flexbox">Flex</button>
+          <button class="seg-btn" data-class="grid" title="CSS Grid">${ICONS.grid}</button>
           <button class="seg-btn" data-class="flex-row" data-auto-flex="1" title="Horizontal">${ICONS.flowRow}</button>
           <button class="seg-btn" data-class="flex-col" data-auto-flex="1" title="Vertical">${ICONS.flowCol}</button>
           <button class="seg-btn" data-class="flex-wrap" data-auto-flex="1" title="Wrap">${ICONS.flowWrap}</button>
+        </div>
+      </div>
+
+      <div class="prop-row-inline" id="flimsy-grid-cols-row" style="display:none;">
+        <span class="prop-sub">Columns</span>
+        <div class="segmented" id="seg-grid-cols" style="width: 174px;">
+          <button class="seg-btn" data-class="grid-cols-1" data-auto-grid="1" title="1 column">1</button>
+          <button class="seg-btn" data-class="grid-cols-2" data-auto-grid="1" title="2 columns">2</button>
+          <button class="seg-btn" data-class="grid-cols-3" data-auto-grid="1" title="3 columns">3</button>
+          <button class="seg-btn" data-class="grid-cols-4" data-auto-grid="1" title="4 columns">4</button>
         </div>
       </div>
 
@@ -423,6 +435,10 @@ export function createColorModalHTML(): string {
       <button class="icon-btn" id="flimsy-eyedropper-btn" title="Eyedropper" aria-label="Eyedropper">${ICONS.eyedropper}</button>
       <input type="text" id="flimsy-modal-hex" class="clean-input" style="font-family:ui-monospace,monospace; text-transform:uppercase;" value="#1E293B">
       <span id="flimsy-modal-alpha-text" style="font-size:10px; font-family:ui-monospace,monospace; color:var(--ink-secondary); width:32px; text-align:right;">100%</span>
+    </div>
+    <div id="flimsy-tokens-section" style="display:none; border-top:1px solid var(--hairline); padding-top:6px;">
+      <span style="font-size:9.5px; font-weight:600; color:var(--ink-muted); margin-bottom:4px; display:block;">Design tokens</span>
+      <div class="token-chips-grid" id="flimsy-tokens-grid"></div>
     </div>
     <div style="border-top:1px solid var(--hairline); padding-top:6px;">
       <span style="font-size:9.5px; font-weight:600; color:var(--ink-muted); margin-bottom:4px; display:block;">On this page</span>

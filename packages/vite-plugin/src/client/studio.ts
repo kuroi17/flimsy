@@ -15,6 +15,8 @@ import {
   parseTranslatePx,
   parseInsetPx,
   buildClassUpdateAction,
+  extractDesignTokensFromCssVars,
+  formatElementGrabContext,
 } from "./tailwind-preview.js";
 import {
   createDockHTML,
@@ -305,9 +307,23 @@ function bootFlimsyStudio() {
   const vpMobileBtn = q<HTMLButtonElement>(dock, "#flimsy-vp-mobile");
   const undoBtn = q<HTMLButtonElement>(dock, "#flimsy-undo-btn");
   const redoBtn = q<HTMLButtonElement>(dock, "#flimsy-redo-btn");
+  const grabBtn = q<HTMLButtonElement>(dock, "#flimsy-grab-btn");
   const dockAiBtn = q<HTMLButtonElement>(dock, "#flimsy-dock-ai-btn");
   const zoomPillBtn = q<HTMLButtonElement>(dock, "#flimsy-zoom-pill");
   const dockSyncBadge = q<HTMLDivElement>(dock, "#flimsy-dock-sync-status");
+
+  // --- Floating Monochrome Toast ---
+  const toastEl = document.createElement("div");
+  toastEl.className = "flimsy-toast";
+  toastEl.id = "flimsy-toast";
+  shadow.appendChild(toastEl);
+  let toastTimer: any = null;
+  function showToast(msg: string) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
+  }
 
   // --- Insert New Element Floating Popover ---
   const insertPopover = document.createElement("div");
@@ -454,6 +470,9 @@ function bootFlimsyStudio() {
   );
   const colorCloseBtn = q<HTMLButtonElement>(colorModal, "#flimsy-color-close");
   const docColorsGrid = q<HTMLDivElement>(colorModal, "#flimsy-doc-colors");
+  const tokensSection = q<HTMLDivElement>(colorModal, "#flimsy-tokens-section");
+  const tokensGrid = q<HTMLDivElement>(colorModal, "#flimsy-tokens-grid");
+  const gridColsRow = q<HTMLDivElement>(panel, "#flimsy-grid-cols-row");
 
   const fontTrigger = q<HTMLButtonElement>(panel, "#flimsy-font-trigger");
   const currentFontName = q<HTMLSpanElement>(
@@ -885,6 +904,12 @@ function bootFlimsyStudio() {
       const cls = btn.getAttribute("data-class");
       if (cls) btn.classList.toggle("active", tokens.includes(scoped(cls)));
     });
+
+    const isGridMode =
+      tokens.includes(scoped("grid")) ||
+      tokens.includes(scoped("inline-grid")) ||
+      scopedTokens.some((t) => t.startsWith("grid-cols-"));
+    gridColsRow.style.display = isGridMode ? "flex" : "none";
 
     panel.querySelectorAll(".align-cell").forEach((cell) => {
       const alignPairs = (cell.getAttribute("data-align") || "").split(" ");
@@ -1650,6 +1675,16 @@ function bootFlimsyStudio() {
     if (e.altKey && (e.key === "x" || e.key === "X" || e.code === "KeyX")) {
       e.preventDefault();
       toggleInspect();
+      return;
+    }
+
+    if (
+      isInspectActive &&
+      e.altKey &&
+      (e.key === "c" || e.key === "C" || e.code === "KeyC")
+    ) {
+      e.preventDefault();
+      await grabElementForAI();
       return;
     }
 
@@ -3308,8 +3343,67 @@ function bootFlimsyStudio() {
         );
         if (!hasFlexOrGrid) applyOptimisticClass("flex", true);
       }
+      if (btn.getAttribute("data-auto-grid") === "1" && selectedTarget) {
+        const hasGrid = /\b(grid|inline-grid)\b/.test(
+          selectedTarget.className || "",
+        );
+        if (!hasGrid) applyOptimisticClass("grid", true);
+      }
       applyOptimisticClass(cls);
     });
+  });
+
+  async function grabElementForAI() {
+    if (!selectedTarget) {
+      showToast("Select an element first to grab context (Alt+C)");
+      return;
+    }
+    const filePath = selectedTarget.getAttribute("data-flimsy-file") || "";
+    const line = selectedTarget.getAttribute("data-flimsy-line") || "1";
+    const column = selectedTarget.getAttribute("data-flimsy-col") || "";
+    const componentName = selectedTarget.getAttribute("data-flimsy-comp") || "";
+    const tagName = selectedTarget.tagName.toLowerCase();
+    const rect = selectedTarget.getBoundingClientRect();
+    let snippet = "";
+    try {
+      const res = await fetch(API_BASE + "/__flimsy/api/copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targets: [
+            {
+              filePath,
+              line: parseInt(line, 10),
+              column: parseInt(column || "0", 10),
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.snippets) && data.snippets[0]) {
+        snippet = data.snippets[0];
+      }
+    } catch {}
+
+    const block = formatElementGrabContext({
+      tagName,
+      componentName: componentName || undefined,
+      filePath,
+      line,
+      column: column || undefined,
+      classes: pendingClasses || selectedTarget.className || "",
+      width: rect.width,
+      height: rect.height,
+      snippet,
+    });
+    try {
+      await navigator.clipboard.writeText(block);
+    } catch {}
+    showToast("Grabbed <" + tagName + "> context for AI (Alt+C)");
+  }
+
+  grabBtn.addEventListener("click", () => {
+    grabElementForAI();
   });
 
   panel.querySelectorAll(".align-cell").forEach((cell) => {
@@ -3416,7 +3510,78 @@ function bootFlimsyStudio() {
     applyOptimisticClass(classToAdd, skipHistory);
   }
 
+  function populateDesignTokens() {
+    tokensGrid.innerHTML = "";
+    const entries: Array<[string, string]> = [];
+    const rootStyle = window.getComputedStyle(document.documentElement);
+
+    try {
+      for (const sheet of Array.from(document.styleSheets)) {
+        let rules: CSSRuleList;
+        try {
+          rules = sheet.cssRules;
+        } catch {
+          continue;
+        }
+        for (const rule of Array.from(rules)) {
+          const style = (rule as CSSStyleRule).style;
+          if (!style) continue;
+          for (let i = 0; i < style.length; i++) {
+            const prop = style[i];
+            if (prop && prop.startsWith("--")) {
+              const resolved = rootStyle.getPropertyValue(prop).trim() || style.getPropertyValue(prop).trim();
+              if (resolved) entries.push([prop, resolved]);
+            }
+          }
+        }
+      }
+    } catch {}
+
+    const tokens = extractDesignTokensFromCssVars(entries);
+    if (tokens.length === 0) {
+      tokensSection.style.display = "none";
+      return;
+    }
+
+    tokensSection.style.display = "block";
+    tokens.forEach((tok) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "token-chip";
+      const prefix =
+        activeColorTarget === "text"
+          ? "text-"
+          : activeColorTarget === "stroke"
+            ? "border-"
+            : "bg-";
+      const twClass = prefix + tok.name;
+      chip.title = twClass + " (" + tok.cssVar + ")";
+
+      const sw = document.createElement("span");
+      sw.className = "token-swatch";
+      sw.style.background = "var(" + tok.cssVar + ")";
+
+      const lbl = document.createElement("span");
+      lbl.textContent = tok.name;
+
+      chip.appendChild(sw);
+      chip.appendChild(lbl);
+      chip.addEventListener("click", () => {
+        if (!selectedTarget) return;
+        if (activeColorTarget === "stroke") {
+          applyOptimisticClass("border", true);
+        }
+        applyOptimisticClass(twClass, false);
+        colorThumb.style.background = "var(" + tok.cssVar + ")";
+        colorHexLabel.textContent = twClass;
+        showToast("Applied token " + twClass);
+      });
+      tokensGrid.appendChild(chip);
+    });
+  }
+
   function populateDocumentColors() {
+    populateDesignTokens();
     docColorsGrid.innerHTML = "";
     const colors = new Set([
       "#ffffff",

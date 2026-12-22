@@ -12,6 +12,8 @@ import {
   hsvToRgb,
   rgbToHex,
   buildClassUpdateAction,
+  extractDesignTokensFromCssVars,
+  formatElementGrabContext,
 } from '../src/client/tailwind-preview.js';
 
 describe('Modular browser studio: tailwind-preview utilities', () => {
@@ -62,5 +64,38 @@ describe('Modular browser studio: tailwind-preview utilities', () => {
     expect(hoverDarkRule).toContain('data-flimsy-preview-dark="1"');
     expect(hoverDarkRule).toContain('data-flimsy-preview-state~="hover"');
     expect(hoverDarkRule).toContain('color: #ffffff;');
+  });
+
+  it('supports CSS Grid preview, semantic design token extraction, and AI grab formatting', () => {
+    expect(buildPreviewRule('grid')).toBe('display: grid;');
+    expect(buildPreviewRule('grid-cols-3')).toBe('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(getClientClassCategory('grid-cols-2')).toBe('grid-cols');
+    expect(buildPreviewRule('bg-primary')).toBe('background-color: var(--color-primary, var(--primary));');
+    expect(buildPreviewRule('border-border')).toBe('border-color: var(--color-border, var(--border));');
+
+    const tokens = extractDesignTokensFromCssVars([
+      ['--primary', '#18181b'],
+      ['--muted-foreground', '#71717a'],
+      ['--color-brand', '#0ea5e9'],
+      ['--color-zinc-500', '#71717a'], // raw palette scale should be skipped
+      ['--random-var', '12px'],
+    ]);
+    expect(tokens.map((t) => t.name)).toEqual(['primary', 'muted-foreground', 'brand']);
+
+    const grabbed = formatElementGrabContext({
+      tagName: 'button',
+      componentName: 'Hero',
+      filePath: 'src/components/Hero.tsx',
+      line: 16,
+      column: 9,
+      classes: 'px-6 py-3 bg-primary',
+      width: 120.4,
+      height: 44.2,
+      snippet: '<button className="px-6 py-3 bg-primary">Get Started</button>',
+    });
+    expect(grabbed).toContain('Hero (<button>) — src/components/Hero.tsx:16:9');
+    expect(grabbed).toContain('Box: 120x44px');
+    expect(grabbed).toContain('Classes: px-6 py-3 bg-primary');
+    expect(grabbed).toContain('```tsx');
   });
 });

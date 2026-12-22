@@ -2,3 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --primary: #18181b;
+  --secondary: #f4f4f5;
+  --muted: #71717a;
+  --accent: #27272a;
+  --border: #e4e4e7;
+}
+

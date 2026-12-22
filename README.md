@@ -30,6 +30,10 @@
 
 ## Key Capabilities
 
+- **Project Design Token Swatches (Tailwind v4 `@theme` & shadcn/ui):** Automatically reads your `:root` CSS custom properties (`--primary`, `--muted`, `--accent`, `--border`, `--color-*`) and surfaces clickable semantic swatches in the Color Picker so edits write clean `bg-primary` / `text-muted-foreground` classes instead of arbitrary hex codes.
+- **1-Keystroke `Alt+C` Grab for AI Agents:** Click any element on localhost and press `Alt+C` (or click the Grab tool in the dock) to copy a tight, token-efficient context block (`file:line`, component name, dimensions, Tailwind classes, and exact JSX snippet) ready to paste into Cursor, Claude Code, Antigravity, or Windsurf.
+- **First-Class CSS Grid & Auto Layout:** Switch cleanly between `Flex` and `Grid` (`grid-cols-1` through `grid-cols-4`), alignment matrix, gap, and per-side padding in one panel.
+- **1-Command Auto-Setup (`npx flimsy-dev init`):** Automatically wires `withFlimsy()` into `next.config.*` (Webpack & Turbopack) or `flimsy()` into `vite.config.*`.
 - **Multi-Language Frontend Support:** Works deterministically across **React, Next.js, Preact, SolidJS, Qwik, Vue JSX** (`.tsx`/`.jsx` with `className` and `class`), **Vue SFC** (`.vue`), **Svelte** (`.svelte`), **Astro** (`.astro`), and **Vanilla HTML / Angular / HTMX / Alpine** (`.html`/`.htm`).
 - **Insert & Delete Elements From Scratch:** Drop new starter elements (`Box`, `Text`, `Button`, `Image`) `Inside` or `After` any container from the `+` dock popover (`I`) or Layers panel, and write clean syntax-validated markup straight into your source files.
 - **Responsive Viewport & State Variant Editing:** Switch between `Full`, `Tablet (768px)`, and `Mobile (390px)` preview frames and target `Base`, `sm:`, `md:`, `lg:`, `hover:`, `focus:`, and `dark:` Tailwind variants with live optimistic preview and variant-isolated reconciliation.
