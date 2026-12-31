@@ -36,7 +36,7 @@ if (command === 'mcp' && !values.help && !values.version) {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
       console.log(`v${pkg.version}`);
     } catch {
-      console.log('v0.7.0');
+      console.log('v0.7.1');
     }
     process.exit(0);
   }

@@ -10,10 +10,19 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/flimsy-dev"><img src="https://img.shields.io/npm/v/flimsy-dev.svg" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/flimsy-dev"><img src="https://img.shields.io/npm/v/flimsy-dev?style=flat-square&color=09090b" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/flimsy-dev"><img src="https://img.shields.io/npm/dm/flimsy-dev?style=flat-square&color=18181b" alt="npm monthly downloads" /></a>
   <a href="https://github.com/kuroi17/flimsy/actions/workflows/ci.yml"><img src="https://github.com/kuroi17/flimsy/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-  <a href="#privacy--local-first-guarantee"><img src="https://img.shields.io/badge/telemetry-none-brightgreen.svg" alt="Zero Telemetry" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-09090b?style=flat-square" alt="License: MIT" /></a>
+  <a href="#privacy--local-first-guarantee"><img src="https://img.shields.io/badge/telemetry-none-16a34a?style=flat-square" alt="Zero Telemetry" /></a>
+</p>
+
+<p align="center">
+  <a href="https://kuroi17.github.io/flimsy/"><img src="https://img.shields.io/badge/Website-kuroi17.github.io%2Fflimsy-09090b?style=flat-square" alt="Live Website" /></a>
+  <a href="https://www.producthunt.com/products/flimsy"><img src="https://img.shields.io/badge/Product%20Hunt-Flimsy-DA552F?style=flat-square&logo=producthunt&logoColor=white" alt="Flimsy on Product Hunt" /></a>
+  <a href="https://devhunt.org/tool/flimsy"><img src="https://img.shields.io/badge/DevHunt-Flimsy-18181b?style=flat-square" alt="Flimsy on DevHunt" /></a>
+  <a href="https://alternativeto.net/software/flimsy/"><img src="https://img.shields.io/badge/AlternativeTo-Flimsy-0c9ef0?style=flat-square" alt="Flimsy on AlternativeTo" /></a>
+  <a href="https://glama.ai/mcp/servers/kuroi17/flimsy"><img src="https://glama.ai/mcp/servers/kuroi17/flimsy/badges/score.svg" alt="kuroi17/flimsy MCP server" /></a>
 </p>
 
 <p align="center">
