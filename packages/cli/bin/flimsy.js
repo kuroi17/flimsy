@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,7 +36,7 @@ if (command === 'mcp' && !values.help && !values.version) {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
       console.log(`v${pkg.version}`);
     } catch {
-      console.log('v0.6.1');
+      console.log('v0.7.0');
     }
     process.exit(0);
   }
@@ -99,13 +100,39 @@ Options:
           })();
 
         if (isNextProject) {
-          console.log('\x1b[33m%s\x1b[0m', 'Next.js project detected. Auto-configure it in one command:');
-          console.log(`
-  1. npm install -D flimsy-dev
-  2. npx flimsy-dev init
-  3. npm run dev (works with both Webpack & Turbopack)
-`);
-          process.exit(0);
+          console.log('\x1b[36m%s\x1b[0m', 'Next.js project detected. Checking Flimsy integration...');
+          const { initFlimsyProject } = await import('../dist/index.js');
+          const initRes = initFlimsyProject(cwd);
+          console.log(initRes.changed ? '\x1b[32m%s\x1b[0m' : '\x1b[90m%s\x1b[0m', initRes.message);
+
+          const isWin = process.platform === 'win32';
+          const localNextBin = path.resolve(cwd, 'node_modules', '.bin', isWin ? 'next.cmd' : 'next');
+          const nextArgs = ['dev'];
+          if (values.port) nextArgs.push('-p', String(values.port));
+          if (values.host) nextArgs.push('-H', '0.0.0.0');
+
+          const cmdToRun = fs.existsSync(localNextBin) ? localNextBin : (isWin ? 'npm.cmd' : 'npm');
+          const spawnArgs = fs.existsSync(localNextBin) ? nextArgs : ['run', 'dev'];
+
+          console.log('\x1b[32m%s\x1b[0m', 'Launching Next.js dev server with Flimsy overlay (Press Alt+X in browser to inspect)...');
+          const child = spawn(cmdToRun, spawnArgs, {
+            cwd,
+            stdio: 'inherit',
+            shell: isWin,
+          });
+
+          const forwardExit = () => {
+            child.kill('SIGINT');
+            process.exit(0);
+          };
+          process.on('SIGINT', forwardExit);
+          process.on('SIGTERM', forwardExit);
+          await new Promise((resolve) => {
+            child.on('exit', (code) => {
+              resolve();
+              process.exit(code ?? 0);
+            });
+          });
         }
 
         try {

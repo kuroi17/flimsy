@@ -106,6 +106,15 @@ export function createInspectorPanelHTML(): string {
       <button class="icon-btn" id="flimsy-close-btn" title="Close (Esc)" aria-label="Close Inspector">${ICONS.close}</button>
     </div>
 
+    <!-- Shared Component vs Single Instance Scope Bar -->
+    <div class="scope-bar" id="flimsy-scope-bar" style="display:none;">
+      <div class="segmented" id="seg-edit-scope">
+        <button type="button" class="seg-btn active" data-scope="shared" id="flimsy-scope-shared">Shared</button>
+        <button type="button" class="seg-btn" data-scope="instance" id="flimsy-scope-instance">This instance</button>
+      </div>
+      <div class="scope-hint" id="flimsy-scope-hint">Edits apply to all rendered instances</div>
+    </div>
+
     <!-- Responsive Breakpoint & State Variant Target -->
     <div class="prop-section variant-section">
       <div class="variant-row">

@@ -17,6 +17,8 @@ import {
   extractVisualStyleClasses,
   mergePastedStyleClasses,
   pxToNearestTailwindSpacing,
+  resolveCallSiteFromFiber,
+  buildInstanceOverrideAction,
 } from '../src/client/tailwind-preview.js';
 
 describe('Modular browser studio: tailwind-preview utilities', () => {
@@ -126,5 +128,32 @@ describe('Modular browser studio: tailwind-preview utilities', () => {
     expect(pxToNearestTailwindSpacing(23, 'p')).toEqual({ cls: 'p-6', snappedPx: 24 });
     expect(pxToNearestTailwindSpacing(0, 'p')).toEqual({ cls: 'p-0', snappedPx: 0 });
     expect(pxToNearestTailwindSpacing(120, 'p')).toEqual({ cls: 'p-24', snappedPx: 96 });
+
+    // Per-instance React Fiber call-site resolution & override diffing
+    const mockFiber = {
+      memoizedProps: { 'data-flimsy-file': 'src/components/Card.tsx', 'data-flimsy-line': '10', 'data-flimsy-type': 'element' },
+      return: {
+        memoizedProps: {
+          'data-flimsy-file': 'src/App.tsx',
+          'data-flimsy-line': '10',
+          'data-flimsy-col': '8',
+          'data-flimsy-name': 'Card',
+          'data-flimsy-type': 'component',
+        },
+        return: null,
+      },
+    };
+    expect(resolveCallSiteFromFiber(mockFiber, 'src/components/Card.tsx')).toEqual({
+      file: 'src/App.tsx',
+      line: 10,
+      col: 8,
+      name: 'Card',
+    });
+    expect(buildInstanceOverrideAction('p-6 rounded-2xl bg-zinc-50', 'p-8 rounded-full bg-zinc-50')).toEqual({
+      type: 'update-class',
+      newClasses: 'p-8 rounded-full',
+      removeClasses: [],
+      mode: 'reconcile',
+    });
   });
 });

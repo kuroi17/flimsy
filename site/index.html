@@ -39,7 +39,7 @@
       <a href="#top" class="brand" aria-label="flimsy home">
         <img src="assets/logo.jpg" alt="flimsy mark" class="brand-logo" width="28" height="28" />
         <span class="brand-wordmark">flimsy</span>
-        <span class="version-pill">v0.6.1</span>
+        <span class="version-pill">v0.7.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
@@ -225,7 +225,7 @@
     <section id="features" class="section">
       <div class="container">
         <div class="section-header">
-          <p class="section-kicker mono">01 / CAPABILITIES — v0.6.1</p>
+          <p class="section-kicker mono">01 / CAPABILITIES — v0.7.0</p>
           <h2 class="section-title">Precision visual controls, written straight to source.</h2>
           <p class="section-lead">
             Every visual gesture maps cleanly to your design tokens, Tailwind classes, and syntax-validated markup — never an opaque abstraction layer.
@@ -336,9 +336,9 @@
               </span>
               <span class="card-tag card-tag-dark mono">Zero AI Tokens</span>
             </div>
-            <h3 class="bento-title">Deterministic AST Sync</h3>
+            <h3 class="bento-title">Deterministic AST Sync &amp; Instance Scoping</h3>
             <p class="bento-desc">
-              Every layout, color, and typography commit writes directly via <code>recast</code> and <code>magic-string</code> span reconciliation. Preserves <code>cn()</code>, <code>clsx()</code>, comments, and dynamic expressions with zero LLM latency or hallucination.
+              Toggle between <code>Shared (Nx)</code> and <code>This instance</code> on reusable components to either update the shared definition or scope a <code>className</code> override directly onto the parent JSX call site via <code>recast</code> + <code>magic-string</code>.
             </p>
             <div class="mini-diff mono" aria-label="Example AST diff">
               <span class="diff-del">- className={cn("p-4 grid-cols-2", active &amp;&amp; "ring-1")}</span>
@@ -354,9 +354,9 @@
               </span>
               <span class="card-tag mono">504 kB npm</span>
             </div>
-            <h3 class="bento-title">1-Command Auto-Setup</h3>
+            <h3 class="bento-title">1-Command Auto-Setup &amp; Next.js Launch</h3>
             <p class="bento-desc">
-              One unified package automatically wires <code>withFlimsy()</code> into <code>next.config.*</code> (Webpack &amp; Turbopack) or <code>flimsy()</code> into <code>vite.config.*</code>. Ships zero runtime bytes in production builds.
+              Run <code>npx flimsy-dev dev</code> in Next.js or Vite — Flimsy auto-wires <code>withFlimsy()</code> or <code>flimsy()</code>, launches your dev server, and greets first-time users with a quick <code>Alt+X</code> hint. Zero runtime bytes in production.
             </p>
             <div class="framework-pills" aria-label="Supported frameworks">
               <span>React</span>

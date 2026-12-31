@@ -679,3 +679,60 @@ export function pxToNearestTailwindSpacing(
   return { cls: `${prefix}-${best[1]}`, snappedPx: best[0] };
 }
 
+export interface ComponentCallSite {
+  file: string;
+  line: number;
+  col: number;
+  name: string;
+}
+
+/**
+ * Walks React Fiber parents above a rendered DOM node to locate the nearest
+ * parent JSX call-site stamped with `data-flimsy-*` props (e.g. `<Card />` in `App.tsx:10`),
+ * enabling single-instance scoping without mutating the shared component definition.
+ */
+export function resolveCallSiteFromFiber(
+  startFiber: any,
+  ownFile: string,
+): ComponentCallSite | null {
+  let cur = startFiber;
+  let depth = 0;
+  while (cur && depth < 16) {
+    const props = cur.memoizedProps || cur.pendingProps;
+    if (props && typeof props === 'object') {
+      const f = props['data-flimsy-file'];
+      const l = props['data-flimsy-line'];
+      const c = props['data-flimsy-col'];
+      const t = props['data-flimsy-type'];
+      const n = props['data-flimsy-name'];
+      if (f && l && t === 'component' && f !== ownFile) {
+        return {
+          file: String(f),
+          line: parseInt(String(l), 10),
+          col: parseInt(String(c || '0'), 10),
+          name: String(n || 'Component'),
+        };
+      }
+    }
+    cur = cur.return;
+    depth++;
+  }
+  return null;
+}
+
+/**
+ * Builds an AST class action scoped to a single component call-site (`<Card className="..." />`),
+ * sending only newly added/override Tailwind classes rather than stripping the component's defaults.
+ */
+export function buildInstanceOverrideAction(origCls: string, nextCls: string) {
+  const oldTokens = (origCls || '').split(/\s+/).filter(Boolean);
+  const newTokens = (nextCls || '').split(/\s+/).filter(Boolean);
+  const added = newTokens.filter((t) => !oldTokens.includes(t));
+  return {
+    type: 'update-class' as const,
+    newClasses: added.join(' '),
+    removeClasses: [] as string[],
+    mode: 'reconcile' as const,
+  };
+}
+

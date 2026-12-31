@@ -20,6 +20,9 @@ import {
   extractVisualStyleClasses,
   mergePastedStyleClasses,
   pxToNearestTailwindSpacing,
+  resolveCallSiteFromFiber,
+  buildInstanceOverrideAction,
+  type ComponentCallSite,
 } from "./tailwind-preview.js";
 import {
   createDockHTML,
@@ -315,7 +318,7 @@ function bootFlimsyStudio() {
   const zoomPillBtn = q<HTMLButtonElement>(dock, "#flimsy-zoom-pill");
   const dockSyncBadge = q<HTMLDivElement>(dock, "#flimsy-dock-sync-status");
 
-  // --- Floating Monochrome Toast ---
+  // --- Floating Monochrome Toast & First-Load Onboarding Hint ---
   const toastEl = document.createElement("div");
   toastEl.className = "flimsy-toast";
   toastEl.id = "flimsy-toast";
@@ -327,6 +330,34 @@ function bootFlimsyStudio() {
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
   }
+
+  let onboardHintEl: HTMLDivElement | null = null;
+  function dismissOnboardHint(markSeen = true) {
+    if (markSeen) {
+      try {
+        window.localStorage.setItem("flimsy:onboarded", "1");
+      } catch {}
+    }
+    if (onboardHintEl) {
+      onboardHintEl.remove();
+      onboardHintEl = null;
+    }
+  }
+  try {
+    if (!window.localStorage.getItem("flimsy:onboarded")) {
+      onboardHintEl = document.createElement("div");
+      onboardHintEl.className = "onboard-hint";
+      onboardHintEl.id = "flimsy-onboard-hint";
+      onboardHintEl.innerHTML =
+        '<span>Flimsy ready — press</span><span class="onboard-kbd">Alt+X</span><span>to inspect</span>';
+      onboardHintEl.addEventListener("click", () => {
+        dismissOnboardHint(true);
+        toggleInspect(true);
+      });
+      shadow.appendChild(onboardHintEl);
+      setTimeout(() => dismissOnboardHint(false), 6500);
+    }
+  } catch {}
 
   // --- Insert New Element Floating Popover ---
   const insertPopover = document.createElement("div");
@@ -389,6 +420,85 @@ function bootFlimsyStudio() {
   const elemTagDisplay = q<HTMLSpanElement>(panel, "#flimsy-elem-tag");
   const elemLocDisplay = q<HTMLSpanElement>(panel, "#flimsy-elem-loc");
   const instanceBadge = q<HTMLSpanElement>(panel, "#flimsy-instance-badge");
+  const scopeBar = q<HTMLDivElement>(panel, "#flimsy-scope-bar");
+  const scopeSharedBtn = q<HTMLButtonElement>(panel, "#flimsy-scope-shared");
+  const scopeInstanceBtn = q<HTMLButtonElement>(panel, "#flimsy-scope-instance");
+  const scopeHint = q<HTMLDivElement>(panel, "#flimsy-scope-hint");
+
+  let editScope: "shared" | "instance" = "shared";
+  let activeCallSite: ComponentCallSite | null = null;
+  let sameSourceInstances: HTMLElement[] = [];
+
+  function findReactFiber(el: any): any {
+    if (!el) return null;
+    for (const k of Object.keys(el)) {
+      if (k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$")) {
+        return el[k];
+      }
+    }
+    return null;
+  }
+
+  function updateScopeUI(file: string, line: string) {
+    if (selectedTargets.length > 1 || sameSourceInstances.length <= 1) {
+      scopeBar.style.display = "none";
+      editScope = "shared";
+      return;
+    }
+    const count = sameSourceInstances.length;
+    scopeBar.style.display = "flex";
+    scopeSharedBtn.textContent = "Shared (" + count + "x)";
+    scopeSharedBtn.classList.toggle("active", editScope === "shared");
+    scopeInstanceBtn.classList.toggle("active", editScope === "instance");
+    scopeInstanceBtn.disabled = !activeCallSite;
+    if (!activeCallSite) {
+      scopeInstanceBtn.title = "Available when rendered via a parent component call site";
+    } else {
+      scopeInstanceBtn.title = "Scope override to <" + activeCallSite.name + " className=... />";
+    }
+    const shortFile = (file || "").split("/").pop() || file;
+    if (editScope === "instance" && activeCallSite) {
+      const csShort = activeCallSite.file.split("/").pop() || activeCallSite.file;
+      scopeHint.textContent =
+        "Instance override -> <" + activeCallSite.name + "> (" + csShort + ":" + activeCallSite.line + ")";
+    } else {
+      scopeHint.textContent =
+        "Shared across " + count + " instances (" + shortFile + ":" + line + ")";
+    }
+  }
+
+  scopeSharedBtn.addEventListener("click", () => {
+    if (editScope === "shared" || !selectedTarget) return;
+    editScope = "shared";
+    // Mirror current pendingClasses live onto all shared sibling instances
+    for (const sib of sameSourceInstances) {
+      if (sib !== selectedTarget) {
+        ensurePreviewRulesForClasses(pendingClasses);
+        sib.className = pendingClasses;
+      }
+    }
+    updateScopeUI(
+      selectedTarget.getAttribute("data-flimsy-file") || "",
+      selectedTarget.getAttribute("data-flimsy-line") || "",
+    );
+  });
+
+  scopeInstanceBtn.addEventListener("click", () => {
+    if (!activeCallSite || editScope === "instance" || !selectedTarget) return;
+    editScope = "instance";
+    // Restore sibling instances back to original classes so only this instance previews changes
+    const st = getOrInitTargetState(selectedTarget);
+    for (const sib of sameSourceInstances) {
+      if (sib !== selectedTarget) {
+        sib.className = st.originalClasses;
+      }
+    }
+    updateScopeUI(
+      selectedTarget.getAttribute("data-flimsy-file") || "",
+      selectedTarget.getAttribute("data-flimsy-line") || "",
+    );
+    showToast("Scoped to this <" + activeCallSite.name + "> instance");
+  });
   const variantDarkBtn = q<HTMLButtonElement>(panel, "#flimsy-variant-dark");
   const variantIndicator = q<HTMLDivElement>(panel, "#flimsy-variant-indicator");
   const variantLabel = q<HTMLSpanElement>(panel, "#flimsy-variant-label");
@@ -865,6 +975,19 @@ function bootFlimsyStudio() {
     }
 
     pendingClasses = primaryUpdated;
+    // When editing a shared component in Shared mode, mirror live preview to all rendered instances
+    if (
+      editScope === "shared" &&
+      selectedTargets.length === 1 &&
+      sameSourceInstances.length > 1
+    ) {
+      for (const sib of sameSourceInstances) {
+        if (sib !== selectedTarget) {
+          ensurePreviewRulesForClasses(primaryUpdated);
+          sib.className = primaryUpdated;
+        }
+      }
+    }
     classesRawInput.value = primaryUpdated;
     updateActiveSegmentedUI(primaryUpdated);
     updateAllSelectionBoxes();
@@ -1391,6 +1514,7 @@ function bootFlimsyStudio() {
 
   function toggleInspect(force?: boolean) {
     isInspectActive = typeof force === "boolean" ? force : !isInspectActive;
+    if (isInspectActive) dismissOnboardHint(true);
     if (!isInspectActive) {
       isHandTool = false;
       isSpacePressed = false;
@@ -2872,21 +2996,44 @@ function bootFlimsyStudio() {
     setAccordionState("effects", hasEffect);
 
     if (selectedTargets.length > 1) {
+      sameSourceInstances = [];
+      activeCallSite = null;
+      editScope = "shared";
       instanceBadge.textContent = selectedTargets.length + " selected";
       instanceBadge.title =
         "Batch editing " + selectedTargets.length + " elements";
       instanceBadge.style.display = "inline-block";
+      scopeBar.style.display = "none";
     } else {
-      const matchingElements = document.querySelectorAll(
-        '[data-flimsy-file="' + file + '"]',
+      const selLine = selectedTarget.getAttribute("data-flimsy-line") || "";
+      const selCol = selectedTarget.getAttribute("data-flimsy-col") || "";
+      const matchingElements = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-flimsy-file="' +
+            file +
+            '"][data-flimsy-line="' +
+            selLine +
+            '"][data-flimsy-col="' +
+            selCol +
+            '"]',
+        ),
       );
+      sameSourceInstances = matchingElements;
+      activeCallSite =
+        matchingElements.length > 1
+          ? resolveCallSiteFromFiber(findReactFiber(selectedTarget), file)
+          : null;
+      editScope = "shared";
+
       if (matchingElements.length > 1) {
         instanceBadge.textContent = matchingElements.length + "x";
-        instanceBadge.title = matchingElements.length + " instances on page";
+        instanceBadge.title =
+          matchingElements.length + " shared instances of this element on page";
         instanceBadge.style.display = "inline-block";
       } else {
         instanceBadge.style.display = "none";
       }
+      updateScopeUI(file, selLine);
     }
 
     checkFileMtime(file, selectedTarget);
@@ -4207,17 +4354,42 @@ function bootFlimsyStudio() {
         actions.push({ type: "update-text", text: st.pendingText });
       }
       if (st.pendingClasses !== st.originalClasses) {
-        actions.push(
-          buildClassUpdateAction(st.originalClasses, st.pendingClasses),
-        );
+        if (
+          editScope === "instance" &&
+          activeCallSite &&
+          selectedTargets.length === 1
+        ) {
+          const overrideAct = buildInstanceOverrideAction(
+            st.originalClasses,
+            st.pendingClasses,
+          );
+          if (overrideAct.newClasses) {
+            actions.push(overrideAct);
+          }
+        } else {
+          actions.push(
+            buildClassUpdateAction(st.originalClasses, st.pendingClasses),
+          );
+        }
       }
       if (actions.length > 0) {
+        const useCallSite =
+          editScope === "instance" &&
+          activeCallSite &&
+          selectedTargets.length === 1 &&
+          actions.every((a) => a.type === "update-class");
         dirtyUpdates.push({
           el,
           st,
-          file: el.getAttribute("data-flimsy-file"),
-          line: parseInt(el.getAttribute("data-flimsy-line"), 10),
-          col: parseInt(el.getAttribute("data-flimsy-col"), 10),
+          file: useCallSite
+            ? activeCallSite!.file
+            : el.getAttribute("data-flimsy-file"),
+          line: useCallSite
+            ? activeCallSite!.line
+            : parseInt(el.getAttribute("data-flimsy-line"), 10),
+          col: useCallSite
+            ? activeCallSite!.col
+            : parseInt(el.getAttribute("data-flimsy-col"), 10),
           actions,
         });
       }

@@ -749,5 +749,32 @@ export function App() {
     expect(escapeUpdate.success).toBe(false);
     expect(escapeUpdate.error).toMatch(/escapes the project root/i);
   });
+
+  it('scopes single-instance edits onto a shared component call site without mutating siblings', async () => {
+    const appPath = path.join(tempDir, 'Page.tsx');
+    const source = `import { Card } from './Card';
+
+export function Page() {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      <Card title="First" />
+      <Card title="Second" />
+    </div>
+  );
+}
+`;
+    await fs.writeFile(appPath, source, 'utf-8');
+
+    const res = await updateSourceFile({
+      filePath: appPath,
+      line: 6,
+      column: 6,
+      rootDir: tempDir,
+      action: { type: 'update-class', newClasses: 'p-8 bg-zinc-950', removeClasses: [], mode: 'reconcile' },
+    });
+    expect(res.success).toBe(true);
+    expect(res.newCode).toContain('<Card title="First" className="p-8 bg-zinc-950" />');
+    expect(res.newCode).toContain('<Card title="Second" />');
+  });
 });
 
