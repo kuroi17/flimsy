@@ -1,61 +1,87 @@
-// Uniform Lucide/shadcn monochrome icon registry (24x24, 1.75px stroke) & Google Fonts catalog
+// Flimsy Studio icon set v2. 16x16 grid, 1.5px stroke, round caps and joins,
+// 1.5px safe margin (live area 1.5..14.5), no fills, currentColor only.
+const S = (d: string) =>
+  `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const P = (...d: string[]) => d.map((x) => `<path d="${x}"/>`).join('');
+const R = (x: number, y: number, w: number, h: number, rx: number) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+
+export const ICONS_V2: Record<string, string> = {
+  // Tools
+  cursor: S(P('M3 2.5l10.5 4.2-4.6 1.6-1.6 4.7z')),
+  hand: S(P('M5.5 8.5V4a1 1 0 0 1 2 0v3.5', 'M7.5 7V3a1 1 0 0 1 2 0v4', 'M9.5 7.5v-3a1 1 0 0 1 2 0v5c0 2.5-1.6 4-4 4-1.6 0-2.7-.6-3.5-1.8L2.7 9.9a1 1 0 0 1 1.6-1.2l1.2 1.4')),
+  text: S(P('M3.5 5V3.5h9V5', 'M8 3.5v9', 'M6.25 12.5h3.5')),
+  plus: S(P('M8 3v10', 'M3 8h10')),
+  minus: S(P('M3 8h10')),
+  layers: S(P('M8 2.5l5.5 3-5.5 3-5.5-3z', 'M2.5 8.5l5.5 3 5.5-3', 'M2.5 11l5.5 3 5.5-3')),
+  snap: S(R(1.5, 5, 13, 6, 1.5) + P('M4.5 5v2', 'M8 5v3', 'M11.5 5v2')),
+  // Viewports
+  desktop: S(R(1.5, 2.5, 13, 8.5, 1.5) + P('M5.5 13.5h5', 'M8 11v2.5')),
+  tablet: S(R(3, 1.5, 10, 13, 1.5) + P('M7.25 11.75h1.5')),
+  mobile: S(R(4.5, 1.5, 7, 13, 1.5) + P('M7.25 11.75h1.5')),
+  // History and agent hand-off
+  undo: S(P('M5.5 3l-3 3 3 3', 'M2.5 6H10a3.5 3.5 0 0 1 0 7H7.5')),
+  redo: S(P('M10.5 3l3 3-3 3', 'M13.5 6H6a3.5 3.5 0 0 0 0 7h2.5')),
+  grab: S(P('M2.5 5V3.5a1 1 0 0 1 1-1H5', 'M11 2.5h1.5a1 1 0 0 1 1 1V5', 'M13.5 11v1.5a1 1 0 0 1-1 1H11', 'M5 13.5H3.5a1 1 0 0 1-1-1V11', 'M6.5 6.25L4.75 8 6.5 9.75', 'M9.5 6.25L11.25 8 9.5 9.75')),
+  prompt: S(P('M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H8l-3 2.5V11H3.5a1 1 0 0 1-1-1z', 'M5.5 5.25L7 6.75 5.5 8.25', 'M8.5 8.25h2')),
+  mic: S(R(6, 1.5, 4, 8, 2) + P('M3.5 7.5a4.5 4.5 0 0 0 9 0', 'M8 12v2.5')),
+  // Chrome
+  close: S(P('M4 4l8 8', 'M12 4l-8 8')),
+  refresh: S(P('M13.5 8a5.5 5.5 0 1 1-1.6-3.9L13.5 5.7', 'M13.5 2.5v3.2h-3.2')),
+  chevronDown: S(P('M4 6l4 4 4-4')),
+  chevronUp: S(P('M4 10l4-4 4 4')),
+  chevronRight: S(P('M6 4l4 4-4 4')),
+  check: S(P('M3 8.5l3.25 3.25L13 5')),
+  copy: S(R(5.5, 5.5, 8, 8, 1.5) + P('M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2')),
+  trash: S(P('M2.5 4.5h11', 'M6 4.5V3a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v1.5', 'M4 4.5l.55 8.1a1 1 0 0 0 1 .9h4.9a1 1 0 0 0 1-.9L12 4.5')),
+  code: S(P('M5.5 4.5L2 8l3.5 3.5', 'M10.5 4.5L14 8l-3.5 3.5')),
+  eyedropper: S(P('M9.25 4.25l2.5 2.5', 'M10 5L4 11v2h2l6-6', 'M10 3.5l.75-.75a1.77 1.77 0 0 1 2.5 2.5L12.5 6')),
+  // Layout direction
+  grid: S(R(2, 2, 5, 5, 1) + R(9, 2, 5, 5, 1) + R(2, 9, 5, 5, 1) + R(9, 9, 5, 5, 1)),
+  flowRow: S(P('M2.5 8h11', 'M9.5 4l4 4-4 4')),
+  flowCol: S(P('M8 2.5v11', 'M4 9.5l4 4 4-4')),
+  flowWrap: S(P('M2.5 4.5H11a2.5 2.5 0 0 1 0 5H5.5', 'M7.5 7.5l-2 2 2 2', 'M2.5 13.5h3')),
+  // Main-axis distribution (replaces the S / C / B / E letters)
+  justifyStart: S(P('M2.5 2.5v11') + R(5, 5, 2.5, 6, 0.75) + R(9.5, 5, 2.5, 6, 0.75)),
+  justifyCenter: S(P('M8 2v1.5', 'M8 12.5V14') + R(4, 5, 2.5, 6, 0.75) + R(9.5, 5, 2.5, 6, 0.75)),
+  justifyBetween: S(P('M1.75 2.5v11', 'M14.25 2.5v11') + R(4.25, 5, 2.5, 6, 0.75) + R(9.25, 5, 2.5, 6, 0.75)),
+  justifyEnd: S(P('M13.5 2.5v11') + R(4, 5, 2.5, 6, 0.75) + R(8.5, 5, 2.5, 6, 0.75)),
+  // Text alignment
+  alignL: S(P('M2.5 4h11', 'M2.5 8h7', 'M2.5 12h9')),
+  alignC: S(P('M2.5 4h11', 'M4.5 8h7', 'M3.5 12h9')),
+  alignR: S(P('M2.5 4h11', 'M6.5 8h7', 'M4.5 12h9')),
+  alignJ: S(P('M2.5 4h11', 'M2.5 8h11', 'M2.5 12h11')),
+  // Per-side and per-corner toggles
+  sides: S(P('M5.5 2.5h5', 'M5.5 13.5h5', 'M2.5 5.5v5', 'M13.5 5.5v5')),
+  corners: S(P('M2.5 13.5V7A4.5 4.5 0 0 1 7 2.5h6.5')),
+  link: S(P('M6.5 9.5l3-3', 'M7.25 4.75l1-1a2.83 2.83 0 0 1 4 4l-1 1', 'M8.75 11.25l-1 1a2.83 2.83 0 0 1-4-4l1-1')),
+  // Layer types and insert presets
+  component: S(P('M8 2l6 6-6 6-6-6z')),
+  frame: S(P('M5 2v12', 'M11 2v12', 'M2 5h12', 'M2 11h12')),
+  box: S(R(2.5, 2.5, 11, 11, 2)),
+  buttonEl: S(R(1.5, 4.5, 13, 7, 3.5) + P('M6 8h4')),
+  image: S(R(2.5, 2.5, 11, 11, 2) + '<circle cx="6" cy="6" r="1.25"/>' + P('M13.5 10L10.75 7.25 4 13.5')),
+};
+
+// Filled product mark: a sheet lifting off a solid base. currentColor only.
+export const BRAND_MARK =
+  '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 9.25 8.75 7l4.25 3.25L7.25 13.5z" fill="currentColor"/><path d="M2 6.5 8.75 3.5c.8 2.6 2.25 3.85 4.25 4.3L7 11.5C4.85 11.1 3.3 9.45 2 6.5Z" fill="var(--flimsy-mark-sheet, #ffffff)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+const sun = S('<circle cx="8" cy="8" r="2.75"/>' + P('M8 1.5v1.25', 'M8 13.25v1.25', 'M1.5 8h1.25', 'M13.25 8h1.25', 'M3.4 3.4l.9.9', 'M11.7 11.7l.9.9', 'M3.4 12.6l.9-.9', 'M11.7 4.3l.9-.9'));
+const moon = S(P('M13.5 9.25A5.75 5.75 0 1 1 6.75 2.5a4.5 4.5 0 0 0 6.75 6.75z'));
+
+// ICONS keeps every pre-v2 key as an alias so existing call sites keep working.
 export const ICONS: Record<string, string> = {
-    // Flimsy Logo Mark: curled ivory sheet peeling over matte obsidian base
-    brand: '<svg viewBox="0 0 20 20" fill="none"><path d="M4.2 10.8 11.8 8l5.5 4.2-7.6 3.9-5.5-5.3Z" fill="#09090b"/><path d="M2.6 8 11.4 4.2c1.1 3.4 3 5 5.6 5.6L9.2 14.4c-2.8-.5-4.9-2.6-6.6-6.4Z" fill="#faf7ef" stroke="#09090b" stroke-width="1.45" stroke-linejoin="round"/><path d="M11.4 4.2c.4 3 1.9 4.8 4.7 5.6" stroke="#09090b" stroke-width="1.35" stroke-linecap="round"/></svg>',
-    // Lucide MousePointer2
-    cursor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>',
-    // Lucide Hand
-    hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.8-5.9-2.4L3.3 16.5a2 2 0 0 1 2.9-2.7L8 15.5"/></svg>',
-    // Lucide Type
-    text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></svg>',
-    // Lucide Layers
-    layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>',
-    // Lucide Grid3x3 (Snap to Tailwind scale)
-    snap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>',
-    // Lucide LayoutGrid (CSS Grid layout mode)
-    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
-    // Lucide Scan / Grab Element Context for AI (Alt+C)
-    grab: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="m10 9-3 3 3 3"/><path d="m14 9 3 3-3 3"/></svg>',
-    // Lucide Mic (Voice Input & Point-and-Speak)
-    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>',
-    // Lucide Undo2 / Redo2
-    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>',
-    redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>',
-    // Lucide Sparkles
-    ai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>',
-    // Lucide X / RotateCw / ChevronDown / Plus / Minus
-    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
-    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>',
-    chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
-    minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>',
-    // Lucide ArrowRight / ArrowDown / WrapText
-    flowRow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>',
-    flowCol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>',
-    flowWrap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="6" y2="6"/><path d="M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><line x1="3" x2="10" y1="18" y2="18"/></svg>',
-    // Lucide AlignLeft / Center / Right / Justify
-    alignL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="15" x2="3" y1="12" y2="12"/><line x1="17" x2="3" y1="18" y2="18"/></svg>',
-    alignC: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="17" x2="7" y1="12" y2="12"/><line x1="19" x2="5" y1="18" y2="18"/></svg>',
-    alignR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="9" y1="12" y2="12"/><line x1="21" x2="7" y1="18" y2="18"/></svg>',
-    alignJ: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="3" y1="12" y2="12"/><line x1="21" x2="3" y1="18" y2="18"/></svg>',
-    // Lucide Scan / Corners / Pipette / Copy / Trash2 / Chevrons
-    sides: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 3h10"/><path d="M7 21h10"/><path d="M3 7v10"/><path d="M21 7v10"/></svg>',
-    corners: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>',
-    eyedropper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>',
-    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
-    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
-    up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>',
-    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
-    compDiamond: '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1.3 10.7 6 6 10.7 1.3 6 6 1.3Z" fill="currentColor" fill-opacity="0.22"/></svg>',
-    frameBracket: '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M2 4.5V2.3h2.2"/><path d="M7.8 2.3H10v2.2"/><path d="M10 7.5v2.2H7.8"/><path d="M4.2 9.7H2V7.5"/></svg>',
-    // Lucide Square / RectangleHorizontal / Image / Monitor / Tablet / Smartphone
-    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></svg>',
-    buttonEl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="6"/><path d="M9 12h6"/></svg>',
-    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
-    desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>',
-    tablet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg>',
-    mobile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>',
-  };
+  ...ICONS_V2,
+  sun,
+  moon,
+  brand: BRAND_MARK,
+  ai: ICONS_V2.prompt,
+  up: ICONS_V2.chevronUp,
+  down: ICONS_V2.chevronDown,
+  compDiamond: ICONS_V2.component,
+  frameBracket: ICONS_V2.frame,
+};
 
 export interface FontOption {
   name: string;

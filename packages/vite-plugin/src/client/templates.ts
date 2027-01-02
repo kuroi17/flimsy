@@ -1,42 +1,64 @@
 import { ICONS } from './icons.js';
 
+const caret = `<span class="section-caret">${ICONS.chevronDown}</span>`;
+
+function field(label: string, id: string, placeholder: string, tip: string, extra = ''): string {
+  return `<label class="field-box" data-tip="${tip}"><span class="field-k">${label}</span><input type="text" id="${id}" class="field-input" placeholder="${placeholder}">${extra}</label>`;
+}
+
+function sideInput(tag: string, id: string, label: string): string {
+  return `<label class="side-input-wrap"><span class="side-tag">${tag}</span><input type="text" class="side-input" id="${id}" placeholder="0" aria-label="${label}"></label>`;
+}
+
+function select(id: string, label: string, options: Array<[string, string]>, selected: string): string {
+  const opts = options
+    .map(([value, text]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${text}</option>`)
+    .join('');
+  return `<label class="field-box select-box"><span class="field-k">${label}</span><select class="field-select" id="${id}" aria-label="${label}">${opts}</select><span class="select-caret">${ICONS.chevronDown}</span></label>`;
+}
+
 export function createDockHTML(): string {
   return `
-    <button class="dock-tool dock-btn" data-tip="Select (V / Alt+X)" aria-label="Toggle Inspect">${ICONS.cursor}</button>
-    <div class="dock-extra" id="flimsy-dock-extra" style="display:none;">
-      <button class="dock-tool" id="flimsy-hand-tool" data-tip="Hand Pan (H / Space)" aria-label="Pan Canvas">${ICONS.hand}</button>
-      <button class="dock-tool" id="flimsy-insert-btn" data-tip="Insert Element (I)" aria-label="Insert Element">${ICONS.plus}</button>
-      <button class="dock-tool" id="flimsy-text-tool" data-tip="Edit Text" aria-label="Edit Text">${ICONS.text}</button>
-      <button class="dock-tool subtle-active" id="flimsy-layers-toggle" data-tip="Layers" aria-label="Toggle Layers">${ICONS.layers}</button>
-      <button class="dock-tool subtle-active" id="flimsy-snap-toggle" data-tip="Snap to Scale (Ctrl bypass)" aria-label="Toggle Tailwind Snap">${ICONS.snap}</button>
+    <span class="brand-mark" aria-hidden="true">${ICONS.brand}</span>
+    <button class="dock-tool dock-btn" data-tip="Select (V or Alt+X)" aria-label="Toggle studio">${ICONS.cursor}</button>
+    <div class="dock-extra" id="flimsy-dock-extra">
+      <button class="dock-tool" id="flimsy-hand-tool" data-tip="Pan (H or hold Space)" aria-label="Pan canvas">${ICONS.hand}</button>
+      <button class="dock-tool" id="flimsy-insert-btn" data-tip="Insert element (I)" aria-label="Insert element">${ICONS.plus}</button>
+      <button class="dock-tool" id="flimsy-text-tool" data-tip="Edit text" aria-label="Edit text">${ICONS.text}</button>
       <div class="dock-divider"></div>
-      <button class="dock-tool subtle-active" id="flimsy-vp-full" data-vp="full" data-tip="Desktop (Full)" aria-label="Desktop Viewport">${ICONS.desktop}</button>
-      <button class="dock-tool" id="flimsy-vp-tablet" data-vp="768" data-tip="Tablet (768px)" aria-label="Tablet Viewport">${ICONS.tablet}</button>
-      <button class="dock-tool" id="flimsy-vp-mobile" data-vp="390" data-tip="Mobile (390px)" aria-label="Mobile Viewport">${ICONS.mobile}</button>
+      <button class="dock-tool subtle-active" id="flimsy-layers-toggle" data-tip="Layers" aria-label="Toggle layers">${ICONS.layers}</button>
+      <button class="dock-tool subtle-active" id="flimsy-snap-toggle" data-tip="Snap to Tailwind scale (hold Ctrl to bypass)" aria-label="Toggle snap">${ICONS.snap}</button>
+      <div class="dock-divider"></div>
+      <div class="dock-seg" role="group" aria-label="Preview width">
+        <button class="dock-tool dock-text subtle-active" id="flimsy-vp-full" data-vp="full" data-tip="Full width">Desktop</button>
+        <button class="dock-tool dock-text" id="flimsy-vp-tablet" data-vp="768" data-tip="Limit page width to 768px">768</button>
+        <button class="dock-tool dock-text" id="flimsy-vp-mobile" data-vp="390" data-tip="Limit page width to 390px">390</button>
+      </div>
       <div class="dock-divider"></div>
       <button class="dock-tool" id="flimsy-undo-btn" data-tip="Undo (Ctrl+Z)" aria-label="Undo" disabled>${ICONS.undo}</button>
       <button class="dock-tool" id="flimsy-redo-btn" data-tip="Redo (Ctrl+Y)" aria-label="Redo" disabled>${ICONS.redo}</button>
-      <button class="dock-tool" id="flimsy-grab-btn" data-tip="Grab for AI (Alt+C)" aria-label="Grab Element Context for AI">${ICONS.grab}</button>
-      <button class="dock-tool" id="flimsy-dock-ai-btn" data-tip="AI Assist" aria-label="AI Assist">${ICONS.ai}</button>
       <div class="dock-divider"></div>
-      <button class="zoom-pill" id="flimsy-zoom-pill" title="Zoom (Ctrl+Scroll, Ctrl+0 to reset)">100%</button>
+      <button class="dock-tool" id="flimsy-grab-btn" data-tip="Copy element context (Alt+C)" aria-label="Copy element context">${ICONS.grab}</button>
+      <button class="dock-tool" id="flimsy-dock-ai-btn" data-tip="Agent prompt" aria-label="Agent prompt">${ICONS.prompt}</button>
+      <div class="dock-divider"></div>
+      <button class="zoom-pill" id="flimsy-zoom-pill" data-tip="Zoom (Ctrl+Scroll, Ctrl+0 resets)">100%</button>
+      <button class="dock-tool" id="flimsy-theme-toggle" data-tip="Theme: auto" aria-label="Switch studio theme">${ICONS.sun}</button>
     </div>
     <div class="dock-divider"></div>
-    <div class="sync-status-badge" id="flimsy-dock-sync-status" title="Press Shift+S to sync changes to code">
+    <button class="sync-status-badge" id="flimsy-dock-sync-status" data-tip="Sync changes to code (Shift+S)">
       <span class="dot"></span>
       <span class="text">In sync</span>
-    </div>
-    <span class="dock-tool brand-mark" data-tip="Flimsy">${ICONS.brand}</span>
+    </button>
   `;
 }
 
 export function createInsertPopoverHTML(): string {
   return `
     <div class="insert-header">
-      <span>Insert Element</span>
-      <div class="segmented" id="flimsy-insert-pos" style="width: 108px;">
-        <button class="seg-btn active" data-pos="inside" title="Insert inside container">Inside</button>
-        <button class="seg-btn" data-pos="after" title="Insert after element">After</button>
+      <span class="pop-title">Insert</span>
+      <div class="segmented seg-compact" id="flimsy-insert-pos">
+        <button class="seg-btn active" data-pos="inside" data-tip="Insert inside the selection">Inside</button>
+        <button class="seg-btn" data-pos="after" data-tip="Insert after the selection">After</button>
       </div>
     </div>
     <div class="insert-grid">
@@ -63,7 +85,7 @@ export function createInsertPopoverHTML(): string {
 export function createHighlightBoxHTML(): string {
   return `
     <div class="handle-rotate-stem"></div>
-    <div class="handle-rotate" id="flimsy-rotate-handle" title="Drag to rotate (Shift for 15 deg)"></div>
+    <div class="handle-rotate" id="flimsy-rotate-handle" data-tip="Drag to rotate (Shift snaps to 15 deg)"></div>
     <div class="handle handle-tl" data-handle="tl"></div>
     <div class="handle handle-tc" data-handle="tc"></div>
     <div class="handle handle-tr" data-handle="tr"></div>
@@ -72,7 +94,7 @@ export function createHighlightBoxHTML(): string {
     <div class="handle handle-bl" data-handle="bl"></div>
     <div class="handle handle-bc" data-handle="bc"></div>
     <div class="handle handle-br" data-handle="br"></div>
-    <div class="handle-pad" id="flimsy-pad-handle" title="Drag horizontally to scrub padding (p-*)"></div>
+    <div class="handle-pad" id="flimsy-pad-handle" data-tip="Drag to scrub padding"></div>
     <div class="box-tooltip">
       <span class="tag-name"></span>
       <span class="loc"></span>
@@ -83,378 +105,378 @@ export function createHighlightBoxHTML(): string {
 
 export function createLayersPanelHTML(): string {
   return `
-    <div class="layers-header">
-      <span>Layers</span>
-      <div class="layers-header-actions">
-        <button class="icon-btn" id="flimsy-layers-insert" title="Insert Element (I)" aria-label="Insert Element">${ICONS.plus}</button>
-        <button class="icon-btn" id="flimsy-layers-refresh" title="Refresh Tree" aria-label="Refresh Layers">${ICONS.refresh}</button>
-        <button class="icon-btn" id="flimsy-layers-close" title="Hide Layers" aria-label="Hide Layers">${ICONS.close}</button>
+    <div class="rail-header">
+      <span class="rail-title">Layers</span>
+      <div class="rail-actions">
+        <button class="icon-btn" id="flimsy-layers-insert" data-tip="Insert element (I)" aria-label="Insert element">${ICONS.plus}</button>
+        <button class="icon-btn" id="flimsy-layers-refresh" data-tip="Refresh tree" aria-label="Refresh layers">${ICONS.refresh}</button>
+        <button class="icon-btn" id="flimsy-layers-close" data-tip="Hide layers" aria-label="Hide layers">${ICONS.close}</button>
       </div>
     </div>
-    <div class="trail" id="flimsy-trail"></div>
+    <div class="trail" id="flimsy-trail" role="tree" aria-label="Layers"></div>
   `;
 }
 
 export function createInspectorPanelHTML(): string {
   return `
-    <div class="studio-header">
+    <div class="rail-header studio-header">
       <div class="studio-header-left">
-        <span class="studio-tag-badge" id="flimsy-elem-tag">&lt;div&gt;</span>
-        <span class="studio-loc-badge" id="flimsy-elem-loc">Hero.tsx:16</span>
+        <span class="studio-tag-badge" id="flimsy-elem-tag">Inspector</span>
+        <span class="studio-loc-badge" id="flimsy-elem-loc"></span>
         <span class="instance-badge" id="flimsy-instance-badge"></span>
       </div>
-      <button class="icon-btn" id="flimsy-close-btn" title="Close (Esc)" aria-label="Close Inspector">${ICONS.close}</button>
+      <button class="icon-btn" id="flimsy-close-btn" data-tip="Deselect (Esc)" aria-label="Deselect">${ICONS.close}</button>
     </div>
 
-    <!-- Shared Component vs Single Instance Scope Bar -->
-    <div class="scope-bar" id="flimsy-scope-bar" style="display:none;">
-      <div class="segmented" id="seg-edit-scope">
-        <button type="button" class="seg-btn active" data-scope="shared" id="flimsy-scope-shared">Shared</button>
-        <button type="button" class="seg-btn" data-scope="instance" id="flimsy-scope-instance">This instance</button>
-      </div>
-      <div class="scope-hint" id="flimsy-scope-hint">Edits apply to all rendered instances</div>
+    <div class="panel-empty">
+      <span class="panel-empty-icon">${ICONS.cursor}</span>
+      <p class="panel-empty-title">Nothing selected</p>
+      <p class="panel-empty-text">Click any element on the page, or pick one in Layers.</p>
     </div>
 
-    <!-- Responsive Breakpoint & State Variant Target -->
-    <div class="prop-section variant-section">
-      <div class="variant-row">
-        <div class="segmented" id="seg-variant-bp" style="flex:1;">
-          <button class="seg-btn active" data-bp="" title="Base unprefixed styles">Base</button>
-          <button class="seg-btn" data-bp="sm" title="Small breakpoint (>=640px)">sm:</button>
-          <button class="seg-btn" data-bp="md" title="Medium breakpoint (>=768px)">md:</button>
-          <button class="seg-btn" data-bp="lg" title="Large breakpoint (>=1024px)">lg:</button>
+    <div class="panel-scroll">
+      <div class="scope-bar" id="flimsy-scope-bar">
+        <div class="segmented" id="seg-edit-scope">
+          <button type="button" class="seg-btn active" data-scope="shared" id="flimsy-scope-shared">Shared</button>
+          <button type="button" class="seg-btn" data-scope="instance" id="flimsy-scope-instance">This instance</button>
         </div>
-      </div>
-      <div class="variant-row">
-        <div class="segmented" id="seg-variant-state" style="flex:1;">
-          <button class="seg-btn active" data-state="" title="Default state">Default</button>
-          <button class="seg-btn" data-state="hover" title="Hover state (hover:)">hover:</button>
-          <button class="seg-btn" data-state="focus" title="Focus state (focus:)">focus:</button>
-        </div>
-        <button class="pill-toggle" id="flimsy-variant-dark" title="Toggle dark: variant">dark:</button>
-      </div>
-      <div class="variant-indicator" id="flimsy-variant-indicator" style="display:none;">
-        <span id="flimsy-variant-label">Target: md:</span>
-        <button class="variant-reset-btn" id="flimsy-variant-reset" type="button">Base</button>
-      </div>
-    </div>
-
-    <!-- Inline Text Content -->
-    <div class="prop-section" id="flimsy-text-group">
-      <div class="field-box" style="padding: 0 8px;">
-        <span class="field-k">Text</span>
-        <input type="text" id="flimsy-text-input" class="field-input" style="text-align:left; font-family:Inter, sans-serif;" placeholder="Double-click to edit...">
-      </div>
-    </div>
-
-    <!-- Layout & Dimensions -->
-    <div class="prop-section">
-      <div class="prop-row-inline">
-        <span class="prop-label">Layout</span>
-        <div class="segmented" id="seg-flex-dir" style="width: 174px;">
-          <button class="seg-btn" data-class="flex" title="Flexbox">Flex</button>
-          <button class="seg-btn" data-class="grid" title="CSS Grid">${ICONS.grid}</button>
-          <button class="seg-btn" data-class="flex-row" data-auto-flex="1" title="Horizontal">${ICONS.flowRow}</button>
-          <button class="seg-btn" data-class="flex-col" data-auto-flex="1" title="Vertical">${ICONS.flowCol}</button>
-          <button class="seg-btn" data-class="flex-wrap" data-auto-flex="1" title="Wrap">${ICONS.flowWrap}</button>
-        </div>
+        <div class="scope-hint" id="flimsy-scope-hint">Edits apply to all rendered instances</div>
       </div>
 
-      <div class="prop-row-inline" id="flimsy-grid-cols-row" style="display:none;">
-        <span class="prop-sub">Columns</span>
-        <div class="segmented" id="seg-grid-cols" style="width: 174px;">
-          <button class="seg-btn" data-class="grid-cols-1" data-auto-grid="1" title="1 column">1</button>
-          <button class="seg-btn" data-class="grid-cols-2" data-auto-grid="1" title="2 columns">2</button>
-          <button class="seg-btn" data-class="grid-cols-3" data-auto-grid="1" title="3 columns">3</button>
-          <button class="seg-btn" data-class="grid-cols-4" data-auto-grid="1" title="4 columns">4</button>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field-box"><span class="field-k">W</span><input type="text" id="flimsy-width-input" class="field-input" placeholder="auto" title="Width (px, full, fit, auto)"></div>
-        <div class="field-box"><span class="field-k">H</span><input type="text" id="flimsy-height-input" class="field-input" placeholder="auto" title="Height (px, full, fit, auto)"></div>
-      </div>
-
-      <div style="display:flex; gap:5px; align-items:center;">
-        <div class="field-box" style="flex:1;"><span class="field-k">X</span><input type="text" id="flimsy-pos-x-input" class="field-input" placeholder="0px" title="Horizontal offset (drag on canvas)"></div>
-        <div class="field-box" style="flex:1;"><span class="field-k">Y</span><input type="text" id="flimsy-pos-y-input" class="field-input" placeholder="0px" title="Vertical offset (drag on canvas)"></div>
-        <div class="segmented" id="seg-position" style="width:74px; flex-shrink:0;">
-          <button class="seg-btn" data-class="relative" title="Relative flow offset">Rel</button>
-          <button class="seg-btn" data-class="absolute" title="Absolute freeform coordinates">Abs</button>
-        </div>
-      </div>
-
-      <div style="display:flex; gap:8px; align-items:stretch;">
-        <div class="align-grid" id="flimsy-align-grid">
-          <div class="align-cell" data-align="items-start justify-start" title="Top Left"></div>
-          <div class="align-cell" data-align="items-start justify-center" title="Top Center"></div>
-          <div class="align-cell" data-align="items-start justify-end" title="Top Right"></div>
-          <div class="align-cell" data-align="items-center justify-start" title="Center Left"></div>
-          <div class="align-cell" data-align="items-center justify-center" title="Center"></div>
-          <div class="align-cell" data-align="items-center justify-end" title="Center Right"></div>
-          <div class="align-cell" data-align="items-end justify-start" title="Bottom Left"></div>
-          <div class="align-cell" data-align="items-end justify-center" title="Bottom Center"></div>
-          <div class="align-cell" data-align="items-end justify-end" title="Bottom Right"></div>
-        </div>
-        <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between; gap:5px; min-width:0;">
-          <div class="field-box">
-            <span class="field-k">Gap</span>
-            <input type="text" id="flimsy-gap-input" class="field-input" placeholder="0px" title="Flex/Grid gap (e.g. 16px or 4)">
-          </div>
-          <div class="field-box">
-            <span class="field-k">Pad</span>
-            <input type="text" id="flimsy-pad-input" class="field-input" placeholder="0px" title="Padding (e.g. 24px or 6)">
-            <button class="mini-toggle-btn" id="flimsy-pad-link-btn" title="Per-side padding">${ICONS.sides}</button>
+      <div class="prop-section variant-section">
+        <div class="prop-row">
+          <span class="prop-sub">Breakpoint</span>
+          <div class="segmented" id="seg-variant-bp">
+            <button class="seg-btn active" data-bp="" data-tip="Unprefixed styles">Base</button>
+            <button class="seg-btn" data-bp="sm" data-tip="sm: 640px and up">sm</button>
+            <button class="seg-btn" data-bp="md" data-tip="md: 768px and up">md</button>
+            <button class="seg-btn" data-bp="lg" data-tip="lg: 1024px and up">lg</button>
           </div>
         </div>
-      </div>
-
-      <div class="side-box-grid" id="flimsy-pad-grid" style="display:none;">
-        <div class="side-input-wrap"><span class="side-tag">T</span><input type="text" class="side-input" id="pad-top" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">R</span><input type="text" class="side-input" id="pad-right" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">B</span><input type="text" class="side-input" id="pad-bottom" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">L</span><input type="text" class="side-input" id="pad-left" placeholder="0"></div>
-      </div>
-
-      <div class="grid-2">
-        <div class="segmented" id="seg-justify">
-          <button class="seg-btn" data-class="justify-start" data-auto-flex="1" title="Start">S</button>
-          <button class="seg-btn" data-class="justify-center" data-auto-flex="1" title="Center">C</button>
-          <button class="seg-btn" data-class="justify-between" data-auto-flex="1" title="Between">B</button>
-          <button class="seg-btn" data-class="justify-end" data-auto-flex="1" title="End">E</button>
-        </div>
-        <div class="segmented" id="seg-sizing">
-          <button class="seg-btn" data-class="w-fit" title="Hug content">Hug</button>
-          <button class="seg-btn" data-class="w-full" title="Fill width">Fill</button>
-          <button class="seg-btn" data-class="w-auto" title="Auto">Auto</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Appearance -->
-    <div class="prop-section">
-      <div class="prop-row-inline">
-        <span class="prop-label">Appearance</span>
-        <span class="prop-sub" id="flimsy-opacity-val" style="font-family:ui-monospace,monospace;">100%</span>
-      </div>
-      <div class="grid-2">
-        <div class="field-box">
-          <span class="field-k">Rad</span>
-          <input type="text" id="flimsy-radius-input" class="field-input" placeholder="0px" title="Corner radius (e.g. 12px, lg, full)">
-          <button class="mini-toggle-btn" id="flimsy-radius-link-btn" title="Independent corners">${ICONS.corners}</button>
-        </div>
-        <div class="field-box">
-          <span class="field-k">Rot</span>
-          <input type="text" id="flimsy-rotate-input" class="field-input" placeholder="0deg" title="Rotation in degrees">
-        </div>
-      </div>
-      <div class="side-box-grid" id="flimsy-radius-grid" style="display:none;">
-        <div class="side-input-wrap"><span class="side-tag">TL</span><input type="text" class="side-input" id="rad-tl" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">TR</span><input type="text" class="side-input" id="rad-tr" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">BR</span><input type="text" class="side-input" id="rad-br" placeholder="0"></div>
-        <div class="side-input-wrap"><span class="side-tag">BL</span><input type="text" class="side-input" id="rad-bl" placeholder="0"></div>
-      </div>
-      <div class="prop-row-inline" style="gap:8px;">
-        <span class="prop-sub" style="width:42px;">Opacity</span>
-        <input type="range" min="0" max="100" step="5" value="100" class="mini-slider" id="flimsy-opacity-slider" aria-label="Opacity">
-      </div>
-    </div>
-
-    <!-- Fill -->
-    <div class="prop-section">
-      <div class="prop-row-inline">
-        <span class="prop-label">Fill</span>
-        <div class="segmented" id="seg-color-target" style="width: 132px;">
-          <button class="seg-btn active" id="flimsy-target-fill">Fill</button>
-          <button class="seg-btn" id="flimsy-target-text">Text</button>
-          <button class="seg-btn" id="flimsy-target-stroke">Stroke</button>
-        </div>
-      </div>
-      <div class="color-preview-trigger" id="flimsy-color-trigger" title="Open 2D Color Spectrum">
-        <div class="color-preview-thumb" id="flimsy-color-thumb"></div>
-        <span class="color-preview-hex" id="flimsy-color-hex-label">#1E293B</span>
-        <span style="font-size:10px; color:var(--ink-muted); font-family:ui-monospace,monospace;" id="flimsy-color-opacity-label">100%</span>
-        <span style="display:inline-flex; color:var(--ink-muted); width:12px; height:12px;">${ICONS.chevronDown}</span>
-      </div>
-    </div>
-
-    <!-- Typography -->
-    <div class="prop-section">
-      <span class="prop-label">Typography</span>
-      <button class="font-select-trigger" id="flimsy-font-trigger">
-        <span id="flimsy-current-font-name">Inter</span>
-        <span style="display:inline-flex; color:var(--ink-muted); width:12px; height:12px;">${ICONS.chevronDown}</span>
-      </button>
-      <div class="grid-2">
-        <select class="field-select" id="flimsy-weight-select" aria-label="Font Weight">
-          <option value="font-light">Light</option>
-          <option value="font-normal" selected>Regular</option>
-          <option value="font-medium">Medium</option>
-          <option value="font-semibold">Semibold</option>
-          <option value="font-bold">Bold</option>
-          <option value="font-extrabold">Extrabold</option>
-        </select>
-        <div class="field-box">
-          <span class="field-k">Size</span>
-          <input type="text" id="flimsy-size-input" class="field-input" placeholder="16px" title="Font size (e.g. 16px, lg, 2xl)">
-        </div>
-      </div>
-      <div class="grid-2">
-        <select class="field-select" id="seg-leading" aria-label="Line Height">
-          <option value="leading-none">Line 1.0</option>
-          <option value="leading-tight">Line 1.25</option>
-          <option value="leading-snug">Line 1.37</option>
-          <option value="leading-normal" selected>Line 1.5</option>
-          <option value="leading-relaxed">Line 1.62</option>
-          <option value="leading-loose">Line 2.0</option>
-        </select>
-        <select class="field-select" id="seg-tracking" aria-label="Letter Spacing">
-          <option value="tracking-tighter">Track -5%</option>
-          <option value="tracking-tight">Track -2%</option>
-          <option value="tracking-normal" selected>Track 0%</option>
-          <option value="tracking-wide">Track +2%</option>
-          <option value="tracking-wider">Track +5%</option>
-          <option value="tracking-widest">Track +10%</option>
-        </select>
-      </div>
-      <div style="display:flex; gap:5px;">
-        <div class="segmented" id="seg-text-align" style="flex:1.15;">
-          <button class="seg-btn" data-class="text-left" title="Align Left">${ICONS.alignL}</button>
-          <button class="seg-btn" data-class="text-center" title="Align Center">${ICONS.alignC}</button>
-          <button class="seg-btn" data-class="text-right" title="Align Right">${ICONS.alignR}</button>
-          <button class="seg-btn" data-class="text-justify" title="Justify">${ICONS.alignJ}</button>
-        </div>
-        <div class="segmented" id="seg-text-transform" style="flex:0.85;">
-          <button class="seg-btn" data-class="normal-case" title="Normal">Aa</button>
-          <button class="seg-btn" data-class="uppercase" title="Uppercase">AA</button>
-          <button class="seg-btn" data-class="capitalize" title="Capitalize">Ab</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Collapsible Stroke & Border Accordion -->
-    <div class="prop-section">
-      <div class="accordion-header" id="flimsy-border-accordion-btn">
-        <span class="prop-label">Stroke &amp; Border</span>
-        <button class="accordion-plus" id="flimsy-border-accordion-icon" type="button" aria-label="Toggle Stroke & Border">${ICONS.plus}</button>
-      </div>
-      <div class="accordion-body" id="flimsy-border-body">
-        <div style="display:flex; gap:5px; align-items:center;">
-          <div class="segmented" id="seg-border-width" style="flex:1;">
-            <button class="seg-btn" data-class="border-0">0</button>
-            <button class="seg-btn" data-class="border">1</button>
-            <button class="seg-btn" data-class="border-2">2</button>
-            <button class="seg-btn" data-class="border-4">4</button>
+        <div class="prop-row">
+          <span class="prop-sub">State</span>
+          <div class="segmented" id="seg-variant-state">
+            <button class="seg-btn active" data-state="" data-tip="Default state">Default</button>
+            <button class="seg-btn" data-state="hover" data-tip="Writes hover: classes">Hover</button>
+            <button class="seg-btn" data-state="focus" data-tip="Writes focus: classes">Focus</button>
           </div>
-          <div class="segmented" id="seg-border-style" style="width:94px;">
-            <button class="seg-btn" data-class="border-solid">Sol</button>
-            <button class="seg-btn" data-class="border-dashed">Dsh</button>
-            <button class="seg-btn" data-class="border-dotted">Dot</button>
+          <button type="button" class="pill-toggle" id="flimsy-variant-dark" data-tip="Writes dark: classes">Dark</button>
+        </div>
+        <div class="variant-indicator" id="flimsy-variant-indicator">
+          <span id="flimsy-variant-label">Target: md:</span>
+          <button class="variant-reset-btn" id="flimsy-variant-reset" type="button">Reset to base</button>
+        </div>
+      </div>
+
+      <div class="prop-section" id="flimsy-text-group">
+        <label class="field-box field-text">
+          <span class="field-k">Text</span>
+          <input type="text" id="flimsy-text-input" class="field-input" placeholder="Double-click on the page to edit">
+        </label>
+      </div>
+
+      <div class="prop-section" data-section="layout">
+        <button type="button" class="section-head" aria-expanded="true"><span class="prop-label">Layout</span>${caret}</button>
+        <div class="section-body">
+          <div class="prop-row">
+            <span class="prop-sub">Display</span>
+            <div class="segmented" id="seg-flex-dir">
+              <button class="seg-btn" data-class="flex" data-tip="Flexbox">Flex</button>
+              <button class="seg-btn" data-class="grid" data-tip="CSS grid" aria-label="Grid">${ICONS.grid}</button>
+              <button class="seg-btn" data-class="flex-row" data-auto-flex="1" data-tip="Row" aria-label="Row">${ICONS.flowRow}</button>
+              <button class="seg-btn" data-class="flex-col" data-auto-flex="1" data-tip="Column" aria-label="Column">${ICONS.flowCol}</button>
+              <button class="seg-btn" data-class="flex-wrap" data-auto-flex="1" data-tip="Wrap" aria-label="Wrap">${ICONS.flowWrap}</button>
+            </div>
           </div>
-          <button class="mini-toggle-btn" id="flimsy-border-side-btn" title="Individual border sides">${ICONS.sides}</button>
+          <div class="prop-row" id="flimsy-grid-cols-row">
+            <span class="prop-sub">Columns</span>
+            <div class="segmented" id="seg-grid-cols">
+              <button class="seg-btn" data-class="grid-cols-1" data-auto-grid="1">1</button>
+              <button class="seg-btn" data-class="grid-cols-2" data-auto-grid="1">2</button>
+              <button class="seg-btn" data-class="grid-cols-3" data-auto-grid="1">3</button>
+              <button class="seg-btn" data-class="grid-cols-4" data-auto-grid="1">4</button>
+            </div>
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Distribute</span>
+            <div class="segmented" id="seg-justify">
+              <button class="seg-btn" data-class="justify-start" data-auto-flex="1" data-tip="Pack to start" aria-label="Justify start">${ICONS.justifyStart}</button>
+              <button class="seg-btn" data-class="justify-center" data-auto-flex="1" data-tip="Center" aria-label="Justify center">${ICONS.justifyCenter}</button>
+              <button class="seg-btn" data-class="justify-between" data-auto-flex="1" data-tip="Space between" aria-label="Justify between">${ICONS.justifyBetween}</button>
+              <button class="seg-btn" data-class="justify-end" data-auto-flex="1" data-tip="Pack to end" aria-label="Justify end">${ICONS.justifyEnd}</button>
+            </div>
+          </div>
+          <div class="align-row">
+            <div class="align-grid" id="flimsy-align-grid" role="group" aria-label="Alignment">
+              <button type="button" class="align-cell" data-align="items-start justify-start" data-tip="Top left" aria-label="Top left"></button>
+              <button type="button" class="align-cell" data-align="items-start justify-center" data-tip="Top center" aria-label="Top center"></button>
+              <button type="button" class="align-cell" data-align="items-start justify-end" data-tip="Top right" aria-label="Top right"></button>
+              <button type="button" class="align-cell" data-align="items-center justify-start" data-tip="Center left" aria-label="Center left"></button>
+              <button type="button" class="align-cell" data-align="items-center justify-center" data-tip="Center" aria-label="Center"></button>
+              <button type="button" class="align-cell" data-align="items-center justify-end" data-tip="Center right" aria-label="Center right"></button>
+              <button type="button" class="align-cell" data-align="items-end justify-start" data-tip="Bottom left" aria-label="Bottom left"></button>
+              <button type="button" class="align-cell" data-align="items-end justify-center" data-tip="Bottom center" aria-label="Bottom center"></button>
+              <button type="button" class="align-cell" data-align="items-end justify-end" data-tip="Bottom right" aria-label="Bottom right"></button>
+            </div>
+            <div class="align-fields">
+              ${field('Gap', 'flimsy-gap-input', '0px', 'Gap between children, e.g. 16px or 4')}
+              ${field('Pad X', 'flimsy-padx-input', '0px', 'Horizontal padding, e.g. 24px or 6')}
+              ${field('Pad Y', 'flimsy-pady-input', '0px', 'Vertical padding, e.g. 12px or 3', `<button type="button" class="mini-toggle-btn" id="flimsy-pad-link-btn" data-tip="Edit each side" aria-label="Edit each padding side">${ICONS.sides}</button>`)}
+            </div>
+          </div>
+          <div class="side-box-grid" id="flimsy-pad-grid">
+            ${sideInput('T', 'pad-top', 'Padding top')}
+            ${sideInput('R', 'pad-right', 'Padding right')}
+            ${sideInput('B', 'pad-bottom', 'Padding bottom')}
+            ${sideInput('L', 'pad-left', 'Padding left')}
+          </div>
         </div>
-        <div class="side-box-grid" id="flimsy-border-side-grid" style="display:none;">
-          <div class="side-input-wrap"><span class="side-tag">BT</span><input type="text" class="side-input" id="bdr-t" placeholder="0"></div>
-          <div class="side-input-wrap"><span class="side-tag">BR</span><input type="text" class="side-input" id="bdr-r" placeholder="0"></div>
-          <div class="side-input-wrap"><span class="side-tag">BB</span><input type="text" class="side-input" id="bdr-b" placeholder="0"></div>
-          <div class="side-input-wrap"><span class="side-tag">BL</span><input type="text" class="side-input" id="bdr-l" placeholder="0"></div>
+      </div>
+
+      <div class="prop-section" data-section="size">
+        <button type="button" class="section-head" aria-expanded="true"><span class="prop-label">Size and position</span>${caret}</button>
+        <div class="section-body">
+          <div class="grid-2">
+            ${field('Width', 'flimsy-width-input', 'auto', 'px, full, fit or auto')}
+            ${field('Height', 'flimsy-height-input', 'auto', 'px, full, fit or auto')}
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Sizing</span>
+            <div class="segmented" id="seg-sizing">
+              <button class="seg-btn" data-class="w-fit" data-tip="Shrink to content">Hug</button>
+              <button class="seg-btn" data-class="w-full" data-tip="Fill the parent">Fill</button>
+              <button class="seg-btn" data-class="w-auto">Auto</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            ${field('X', 'flimsy-pos-x-input', '0px', 'Horizontal offset')}
+            ${field('Y', 'flimsy-pos-y-input', '0px', 'Vertical offset')}
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Position</span>
+            <div class="segmented" id="seg-position">
+              <button class="seg-btn" data-class="relative" data-tip="Offset within the normal flow">Relative</button>
+              <button class="seg-btn" data-class="absolute" data-tip="Free coordinates inside the parent">Absolute</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="prop-section" data-section="appearance">
+        <button type="button" class="section-head" aria-expanded="true"><span class="prop-label">Appearance</span>${caret}</button>
+        <div class="section-body">
+          <div class="grid-2">
+            ${field('Radius', 'flimsy-radius-input', '0px', 'Corner radius, e.g. 12px, lg or full', `<button type="button" class="mini-toggle-btn" id="flimsy-radius-link-btn" data-tip="Edit each corner" aria-label="Edit each corner">${ICONS.corners}</button>`)}
+            ${field('Rotate', 'flimsy-rotate-input', '0deg', 'Rotation in degrees')}
+          </div>
+          <div class="side-box-grid" id="flimsy-radius-grid">
+            ${sideInput('TL', 'rad-tl', 'Radius top left')}
+            ${sideInput('TR', 'rad-tr', 'Radius top right')}
+            ${sideInput('BR', 'rad-br', 'Radius bottom right')}
+            ${sideInput('BL', 'rad-bl', 'Radius bottom left')}
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Opacity</span>
+            <input type="range" min="0" max="100" step="5" value="100" class="mini-slider" id="flimsy-opacity-slider" aria-label="Opacity">
+            <span class="prop-val" id="flimsy-opacity-val">100%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="prop-section" data-section="color">
+        <button type="button" class="section-head" aria-expanded="true"><span class="prop-label">Color</span>${caret}</button>
+        <div class="section-body">
+          <div class="segmented" id="seg-color-target">
+            <button class="seg-btn active" id="flimsy-target-fill">Fill</button>
+            <button class="seg-btn" id="flimsy-target-text">Text</button>
+            <button class="seg-btn" id="flimsy-target-stroke">Stroke</button>
+          </div>
+          <button type="button" class="color-preview-trigger" id="flimsy-color-trigger" aria-label="Open color picker">
+            <span class="color-preview-thumb" id="flimsy-color-thumb"></span>
+            <span class="color-preview-hex" id="flimsy-color-hex-label">#1E293B</span>
+            <span class="prop-val" id="flimsy-color-opacity-label">100%</span>
+            <span class="select-caret">${ICONS.chevronDown}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="prop-section" data-section="type">
+        <button type="button" class="section-head" aria-expanded="true"><span class="prop-label">Typography</span>${caret}</button>
+        <div class="section-body">
+          <button type="button" class="font-select-trigger" id="flimsy-font-trigger">
+            <span class="field-k">Font</span>
+            <span class="font-current" id="flimsy-current-font-name">Inter</span>
+            <span class="select-caret">${ICONS.chevronDown}</span>
+          </button>
+          <div class="grid-2">
+            ${select('flimsy-weight-select', 'Weight', [
+              ['font-light', 'Light'],
+              ['font-normal', 'Regular'],
+              ['font-medium', 'Medium'],
+              ['font-semibold', 'Semibold'],
+              ['font-bold', 'Bold'],
+              ['font-extrabold', 'Extrabold'],
+            ], 'font-normal')}
+            ${field('Size', 'flimsy-size-input', '16px', 'Font size, e.g. 16px, lg or 2xl')}
+          </div>
+          <div class="grid-2">
+            ${select('seg-leading', 'Line', [
+              ['leading-none', '1.0'],
+              ['leading-tight', '1.25'],
+              ['leading-snug', '1.375'],
+              ['leading-normal', '1.5'],
+              ['leading-relaxed', '1.625'],
+              ['leading-loose', '2.0'],
+            ], 'leading-normal')}
+            ${select('seg-tracking', 'Track', [
+              ['tracking-tighter', '-5%'],
+              ['tracking-tight', '-2.5%'],
+              ['tracking-normal', '0%'],
+              ['tracking-wide', '+2.5%'],
+              ['tracking-wider', '+5%'],
+              ['tracking-widest', '+10%'],
+            ], 'tracking-normal')}
+          </div>
+          <div class="grid-2 grid-align">
+            <div class="segmented" id="seg-text-align">
+              <button class="seg-btn" data-class="text-left" data-tip="Align left" aria-label="Align left">${ICONS.alignL}</button>
+              <button class="seg-btn" data-class="text-center" data-tip="Align center" aria-label="Align center">${ICONS.alignC}</button>
+              <button class="seg-btn" data-class="text-right" data-tip="Align right" aria-label="Align right">${ICONS.alignR}</button>
+              <button class="seg-btn" data-class="text-justify" data-tip="Justify" aria-label="Justify">${ICONS.alignJ}</button>
+            </div>
+            <div class="segmented" id="seg-text-transform">
+              <button class="seg-btn" data-class="normal-case" data-tip="As typed">Aa</button>
+              <button class="seg-btn" data-class="uppercase" data-tip="Uppercase">AA</button>
+              <button class="seg-btn" data-class="capitalize" data-tip="Capitalize">Ab</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="prop-section" data-section="border">
+        <button type="button" class="section-head" id="flimsy-border-accordion-btn" aria-expanded="false"><span class="prop-label">Border</span><span class="section-caret" id="flimsy-border-accordion-icon">${ICONS.chevronDown}</span></button>
+        <div class="section-body" id="flimsy-border-body">
+          <div class="prop-row">
+            <span class="prop-sub">Width</span>
+            <div class="segmented" id="seg-border-width">
+              <button class="seg-btn" data-class="border-0">0</button>
+              <button class="seg-btn" data-class="border">1</button>
+              <button class="seg-btn" data-class="border-2">2</button>
+              <button class="seg-btn" data-class="border-4">4</button>
+            </div>
+            <button type="button" class="mini-toggle-btn" id="flimsy-border-side-btn" data-tip="Edit each side" aria-label="Edit each border side">${ICONS.sides}</button>
+          </div>
+          <div class="side-box-grid" id="flimsy-border-side-grid">
+            ${sideInput('T', 'bdr-t', 'Border top')}
+            ${sideInput('R', 'bdr-r', 'Border right')}
+            ${sideInput('B', 'bdr-b', 'Border bottom')}
+            ${sideInput('L', 'bdr-l', 'Border left')}
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Style</span>
+            <div class="segmented" id="seg-border-style">
+              <button class="seg-btn" data-class="border-solid">Solid</button>
+              <button class="seg-btn" data-class="border-dashed">Dashed</button>
+              <button class="seg-btn" data-class="border-dotted">Dotted</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="prop-section" data-section="effects">
+        <button type="button" class="section-head" id="flimsy-effects-accordion-btn" aria-expanded="false"><span class="prop-label">Effects</span><span class="section-caret" id="flimsy-effects-accordion-icon">${ICONS.chevronDown}</span></button>
+        <div class="section-body" id="flimsy-effects-body">
+          <div class="prop-stack">
+            <span class="prop-sub">Shadow</span>
+            <div class="segmented" id="seg-shadow">
+              <button class="seg-btn" data-class="shadow-none">None</button>
+              <button class="seg-btn" data-class="shadow-sm">sm</button>
+              <button class="seg-btn" data-class="shadow-md">md</button>
+              <button class="seg-btn" data-class="shadow-lg">lg</button>
+              <button class="seg-btn" data-class="shadow-xl">xl</button>
+              <button class="seg-btn" data-class="shadow-inner">Inner</button>
+            </div>
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Blur</span>
+            <div class="segmented" id="seg-layer-blur">
+              <button class="seg-btn" data-class="blur-none">None</button>
+              <button class="seg-btn" data-class="blur-sm">sm</button>
+              <button class="seg-btn" data-class="blur-md">md</button>
+              <button class="seg-btn" data-class="blur-lg">lg</button>
+            </div>
+          </div>
+          <div class="prop-row">
+            <span class="prop-sub">Backdrop</span>
+            <div class="segmented" id="seg-blur">
+              <button class="seg-btn" data-class="backdrop-blur-none">None</button>
+              <button class="seg-btn" data-class="backdrop-blur-sm">sm</button>
+              <button class="seg-btn" data-class="backdrop-blur-md">md</button>
+              <button class="seg-btn" data-class="backdrop-blur-lg">lg</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="prop-section no-divider">
+        <div class="drawer-pills">
+          <button type="button" class="pill-toggle" id="flimsy-ai-toggle">${ICONS.prompt}<span>Agent prompt</span></button>
+          <button type="button" class="pill-toggle" id="flimsy-classes-toggle">${ICONS.code}<span>Classes</span></button>
+        </div>
+
+        <div id="flimsy-ai-drawer" class="ai-drawer">
+          <p class="drawer-note">Describe the change. Flimsy copies a prompt with this element's file, line and classes for your coding agent.</p>
+          <div class="drawer-row">
+            <input type="text" id="flimsy-ai-input" class="clean-input" placeholder="e.g. make this a compact pill button" aria-label="Change description">
+            <button type="button" id="flimsy-voice-btn" class="voice-btn" data-tip="Dictate (Alt+V)" aria-label="Dictate">${ICONS.mic}</button>
+          </div>
+          <div class="drawer-row">
+            <button type="button" id="flimsy-ai-copy" class="action-btn">${ICONS.copy}<span>Copy prompt</span></button>
+            <button type="button" id="flimsy-ai-generate" class="ghost-btn" data-tip="Match keywords to Tailwind classes locally. No model is called.">Apply</button>
+          </div>
+          <div id="flimsy-ai-feedback" class="drawer-feedback" role="status"></div>
+        </div>
+
+        <div id="flimsy-classes-drawer" class="classes-drawer">
+          <input type="text" id="flimsy-classes-raw" class="clean-input mono" placeholder="Tailwind classes" aria-label="Tailwind classes">
         </div>
       </div>
     </div>
 
-    <!-- Collapsible Effects Accordion -->
-    <div class="prop-section">
-      <div class="accordion-header" id="flimsy-effects-accordion-btn">
-        <span class="prop-label">Effects</span>
-        <button class="accordion-plus" id="flimsy-effects-accordion-icon" type="button" aria-label="Toggle Effects">${ICONS.plus}</button>
+    <div class="sync-footer">
+      <div id="flimsy-diff-box" class="diff-container"></div>
+      <div class="sync-row">
+        <button type="button" id="flimsy-discard-btn" class="discard-btn" data-tip="Discard unsynced changes">Reset</button>
+        <button type="button" id="flimsy-sync-btn" class="sync-btn" data-tip="Write changes to source (Shift+S)">Sync to code</button>
       </div>
-      <div class="accordion-body" id="flimsy-effects-body">
-        <div class="segmented" id="seg-shadow">
-          <button class="seg-btn" data-class="shadow-none">None</button>
-          <button class="seg-btn" data-class="shadow-sm">sm</button>
-          <button class="seg-btn" data-class="shadow-md">md</button>
-          <button class="seg-btn" data-class="shadow-lg">lg</button>
-          <button class="seg-btn" data-class="shadow-xl">xl</button>
-          <button class="seg-btn" data-class="shadow-inner">In</button>
-        </div>
-        <div class="segmented" id="seg-blur">
-          <button class="seg-btn" data-class="backdrop-blur-none">BG 0</button>
-          <button class="seg-btn" data-class="backdrop-blur-sm">sm</button>
-          <button class="seg-btn" data-class="backdrop-blur-md">md</button>
-          <button class="seg-btn" data-class="backdrop-blur-lg">lg</button>
-        </div>
-        <div class="segmented" id="seg-layer-blur">
-          <button class="seg-btn" data-class="blur-none">Blur 0</button>
-          <button class="seg-btn" data-class="blur-sm">sm</button>
-          <button class="seg-btn" data-class="blur-md">md</button>
-          <button class="seg-btn" data-class="blur-lg">lg</button>
-        </div>
-      </div>
+      <div id="flimsy-sync-status" class="sync-status" role="status"></div>
     </div>
-
-    <!-- Drawers: AI Assist & Raw Classes -->
-    <div class="prop-section no-divider">
-      <div class="drawer-pills">
-        <button class="pill-toggle" id="flimsy-ai-toggle">${ICONS.ai} AI</button>
-        <button class="pill-toggle" id="flimsy-classes-toggle">Classes</button>
-      </div>
-
-      <div id="flimsy-ai-drawer" class="ai-drawer">
-        <div style="display:flex; gap:5px; align-items:center;">
-          <input type="text" id="flimsy-ai-input" class="clean-input" placeholder="e.g. Glass card, or click mic...">
-          <button type="button" id="flimsy-voice-btn" class="voice-btn" title="Voice Input / Point & Speak (Alt+V)" aria-label="Voice Input">${ICONS.mic}</button>
-        </div>
-        <div style="display:flex; gap:4px; flex-wrap:wrap;">
-          <button class="ai-chip" data-prompt="Glassmorphism card with blur">Glass</button>
-          <button class="ai-chip" data-prompt="Vibrant gradient background">Gradient</button>
-          <button class="ai-chip" data-prompt="Neon glow shadow">Glow</button>
-          <button class="ai-chip" data-prompt="Modern rounded card with shadow">Card</button>
-        </div>
-        <div style="display:flex; gap:5px;">
-          <button id="flimsy-ai-generate" class="action-btn" style="flex:1;">Apply</button>
-          <button id="flimsy-ai-copy" class="pill-toggle" title="Copy prompt">${ICONS.copy} Copy</button>
-        </div>
-        <div id="flimsy-ai-feedback" style="font-size:10px; color:var(--ink-secondary); display:none;"></div>
-      </div>
-
-      <div id="flimsy-classes-drawer" style="display:none;">
-        <input type="text" id="flimsy-classes-raw" class="clean-input" style="font-family:ui-monospace,monospace;" placeholder="Tailwind classes...">
-      </div>
-    </div>
-
-    <!-- Diff & Sync Footer -->
-    <div id="flimsy-diff-box" class="diff-container no-scroll"></div>
-    <div class="sync-row">
-      <button id="flimsy-sync-btn" class="sync-btn" title="Sync to Code (Shift+S)">In Sync</button>
-      <button id="flimsy-discard-btn" class="discard-btn" title="Reset changes">Reset</button>
-    </div>
-    <div id="flimsy-sync-status" class="sync-status"></div>
   `;
 }
 
 export function createColorModalHTML(): string {
   return `
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:11px; font-weight:600; color:var(--ink-primary);">Color</span>
-      <button class="icon-btn" id="flimsy-color-close" style="width:18px; height:18px;" aria-label="Close Color Picker">${ICONS.close}</button>
+    <div class="pop-header">
+      <span class="pop-title">Color</span>
+      <button class="icon-btn" id="flimsy-color-close" aria-label="Close color picker">${ICONS.close}</button>
     </div>
     <div class="color-canvas-wrap" id="flimsy-canvas-wrap">
       <canvas class="color-canvas" id="flimsy-color-canvas" width="220" height="130"></canvas>
       <div class="canvas-thumb" id="flimsy-canvas-thumb"></div>
     </div>
     <input type="range" min="0" max="360" value="217" class="hue-slider" id="flimsy-hue-slider" aria-label="Hue">
-    <input type="range" min="5" max="100" value="100" class="alpha-slider" id="flimsy-alpha-slider" aria-label="Alpha">
-    <div style="display:flex; gap:6px; align-items:center;">
-      <button class="icon-btn" id="flimsy-eyedropper-btn" title="Eyedropper" aria-label="Eyedropper">${ICONS.eyedropper}</button>
-      <input type="text" id="flimsy-modal-hex" class="clean-input" style="font-family:ui-monospace,monospace; text-transform:uppercase;" value="#1E293B">
-      <span id="flimsy-modal-alpha-text" style="font-size:10px; font-family:ui-monospace,monospace; color:var(--ink-secondary); width:32px; text-align:right;">100%</span>
+    <input type="range" min="0" max="100" value="100" class="alpha-slider" id="flimsy-alpha-slider" aria-label="Opacity">
+    <div class="pop-row">
+      <button class="icon-btn" id="flimsy-eyedropper-btn" data-tip="Pick a color from the screen" aria-label="Eyedropper">${ICONS.eyedropper}</button>
+      <input type="text" id="flimsy-modal-hex" class="clean-input mono upper" value="#1E293B" aria-label="Hex color">
+      <span class="prop-val" id="flimsy-modal-alpha-text">100%</span>
     </div>
-    <div id="flimsy-tokens-section" style="display:none; border-top:1px solid var(--hairline); padding-top:6px;">
-      <span style="font-size:9.5px; font-weight:600; color:var(--ink-muted); margin-bottom:4px; display:block;">Design tokens</span>
+    <div class="pop-group" id="flimsy-tokens-section">
+      <span class="pop-label">Design tokens</span>
       <div class="token-chips-grid" id="flimsy-tokens-grid"></div>
     </div>
-    <div style="border-top:1px solid var(--hairline); padding-top:6px;">
-      <span style="font-size:9.5px; font-weight:600; color:var(--ink-muted); margin-bottom:4px; display:block;">On this page</span>
+    <div class="pop-group">
+      <span class="pop-label">On this page</span>
       <div class="doc-colors-grid" id="flimsy-doc-colors"></div>
     </div>
   `;
@@ -462,11 +484,11 @@ export function createColorModalHTML(): string {
 
 export function createFontModalHTML(): string {
   return `
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:11px; font-weight:600; color:var(--ink-primary);">Fonts</span>
-      <button class="icon-btn" id="flimsy-font-close" style="width:18px; height:18px;" aria-label="Close Fonts">${ICONS.close}</button>
+    <div class="pop-header">
+      <span class="pop-title">Font</span>
+      <button class="icon-btn" id="flimsy-font-close" aria-label="Close font list">${ICONS.close}</button>
     </div>
-    <input type="text" class="clean-input" id="flimsy-font-search" placeholder="Search fonts...">
-    <div class="font-list-scroll no-scroll" id="flimsy-font-list"></div>
+    <input type="text" class="clean-input" id="flimsy-font-search" placeholder="Search fonts" aria-label="Search fonts">
+    <div class="font-list-scroll" id="flimsy-font-list"></div>
   `;
 }

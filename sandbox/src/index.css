@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --primary: #09090b;
+  --secondary: #f4f4f5;
+  --muted: #52525b;
+  --accent: #fafafa;
+  --border: #e4e4e7;
+}

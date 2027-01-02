@@ -5,10 +5,9 @@
 :root {
   --background: #ffffff;
   --foreground: #09090b;
-  --primary: #18181b;
+  --primary: #09090b;
   --secondary: #f4f4f5;
-  --muted: #71717a;
-  --accent: #27272a;
+  --muted: #52525b;
+  --accent: #fafafa;
   --border: #e4e4e7;
 }
-

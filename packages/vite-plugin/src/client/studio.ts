@@ -523,10 +523,134 @@ function bootFlimsyStudio() {
   const shadow = container.attachShadow({ mode: "open" });
   document.documentElement.appendChild(container);
 
-  // --- Editorial Monochrome White Glass Styling (Direction 04 + Shadcn Zinc Tokens) ---
   const style = document.createElement("style");
   style.textContent = STUDIO_STYLES;
   shadow.appendChild(style);
+
+  // --- Docked rails: the page is inset so the studio never covers it ---
+  const RAIL_LEFT = 240;
+  const RAIL_RIGHT = 280;
+  const insetStyle = document.createElement("style");
+  insetStyle.id = "flimsy-inset-style";
+  insetStyle.textContent =
+    "html[data-flimsy-open]{padding-inline:var(--flimsy-rail-l,0px) var(--flimsy-rail-r,0px) !important;box-sizing:border-box;}";
+  document.head.appendChild(insetStyle);
+
+  function syncRails() {
+    const root = document.documentElement;
+    const left = isInspectActive && isLayersOpen ? RAIL_LEFT : 0;
+    const right = isInspectActive ? RAIL_RIGHT : 0;
+    container.style.setProperty("--rail-l", left + "px");
+    container.style.setProperty("--rail-r", right + "px");
+    container.toggleAttribute("data-open", isInspectActive);
+    if (isInspectActive) {
+      root.setAttribute("data-flimsy-open", "");
+      root.style.setProperty("--flimsy-rail-l", left + "px");
+      root.style.setProperty("--flimsy-rail-r", right + "px");
+    } else {
+      root.removeAttribute("data-flimsy-open");
+      root.style.removeProperty("--flimsy-rail-l");
+      root.style.removeProperty("--flimsy-rail-r");
+    }
+    requestAnimationFrame(() => syncViewportBoxes());
+  }
+
+  // --- Studio theme: auto follows the OS, the dock toggle overrides it ---
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  let themePref = "auto";
+  try {
+    const saved = window.localStorage.getItem("flimsy:theme");
+    if (saved === "light" || saved === "dark") themePref = saved;
+  } catch {}
+  function applyTheme() {
+    const dark = themePref === "dark" || (themePref === "auto" && darkQuery.matches);
+    container.setAttribute("data-theme", dark ? "dark" : "light");
+    const btn = shadow.querySelector("#flimsy-theme-toggle");
+    if (btn) {
+      btn.innerHTML = dark ? ICONS.moon : ICONS.sun;
+      btn.setAttribute("data-tip", "Theme: " + themePref);
+    }
+  }
+  darkQuery.addEventListener("change", applyTheme);
+
+  // --- Shared tooltip: 400ms on hover, immediate on keyboard focus ---
+  const tipEl = document.createElement("div");
+  tipEl.className = "tip";
+  tipEl.setAttribute("role", "tooltip");
+  shadow.appendChild(tipEl);
+  let tipTarget: Element | null = null;
+  let tipTimer: any = null;
+  function hideTip() {
+    if (tipTimer) clearTimeout(tipTimer);
+    tipTimer = null;
+    tipTarget = null;
+    tipEl.classList.remove("show");
+  }
+  function showTip(target: Element) {
+    const text = target.getAttribute("data-tip");
+    if (!text || !target.isConnected) return;
+    tipEl.textContent = text;
+    tipEl.classList.add("show");
+    const a = target.getBoundingClientRect();
+    const t = tipEl.getBoundingClientRect();
+    const below = a.bottom + 6 + t.height <= window.innerHeight - 4;
+    const top = below ? a.bottom + 6 : a.top - 6 - t.height;
+    const left = Math.min(
+      Math.max(4, a.left + a.width / 2 - t.width / 2),
+      window.innerWidth - t.width - 4,
+    );
+    tipEl.style.transform = "translate(" + Math.round(left) + "px," + Math.round(top) + "px)";
+  }
+  function tipSource(node: EventTarget | null): Element | null {
+    return node instanceof Element ? node.closest("[data-tip]") : null;
+  }
+  shadow.addEventListener("pointerover", (e) => {
+    const t = tipSource(e.target);
+    if (t === tipTarget) return;
+    hideTip();
+    if (!t) return;
+    tipTarget = t;
+    tipTimer = setTimeout(() => showTip(t), 400);
+  });
+  shadow.addEventListener("pointerout", (e) => {
+    const to = (e as PointerEvent).relatedTarget;
+    if (tipTarget && !(to instanceof Node && tipTarget.contains(to))) hideTip();
+  });
+  shadow.addEventListener("focusin", (e) => {
+    const t = tipSource(e.target);
+    if (!t || !(e.target as Element).matches(":focus-visible")) return;
+    hideTip();
+    tipTarget = t;
+    showTip(t);
+  });
+  shadow.addEventListener("focusout", hideTip);
+  shadow.addEventListener("pointerdown", hideTip);
+  shadow.addEventListener("keydown", (e) => {
+    if ((e as KeyboardEvent).key === "Escape") hideTip();
+  });
+
+  // Popovers open next to the control that opened them and stay in the viewport.
+  function placePopover(
+    pop: HTMLElement,
+    anchor: Element,
+    side: "above" | "below" | "rail",
+  ) {
+    const a = anchor.getBoundingClientRect();
+    const p = pop.getBoundingClientRect();
+    let left = a.left + a.width / 2 - p.width / 2;
+    let top = a.top - p.height - 8;
+    if (side === "below") {
+      left = a.left;
+      top = a.bottom + 6;
+    } else if (side === "rail") {
+      left = window.innerWidth - RAIL_RIGHT - p.width - 8;
+      top = a.top;
+    }
+    left = Math.min(Math.max(8, left), window.innerWidth - p.width - 8);
+    top = Math.min(Math.max(8, top), window.innerHeight - p.height - 8);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
 
   // --- Overlay Layers ---
   const hoverOutline = document.createElement("div");
@@ -551,7 +675,7 @@ function bootFlimsyStudio() {
   canvasDropGuide.id = "flimsy-canvas-drop-guide";
   shadow.appendChild(canvasDropGuide);
 
-  // --- Bottom-Center Floating Glass Pill Dock ---
+  // --- Bottom dock ---
   const dock = document.createElement("div");
   dock.className = "bottom-dock";
   dock.innerHTML = createDockHTML();
@@ -578,6 +702,16 @@ function bootFlimsyStudio() {
   const dockAiBtn = q<HTMLButtonElement>(dock, "#flimsy-dock-ai-btn");
   const zoomPillBtn = q<HTMLButtonElement>(dock, "#flimsy-zoom-pill");
   const dockSyncBadge = q<HTMLDivElement>(dock, "#flimsy-dock-sync-status");
+  const themeToggleBtn = q<HTMLButtonElement>(dock, "#flimsy-theme-toggle");
+  themeToggleBtn.addEventListener("click", () => {
+    themePref = themePref === "auto" ? "light" : themePref === "light" ? "dark" : "auto";
+    try {
+      window.localStorage.setItem("flimsy:theme", themePref);
+    } catch {}
+    applyTheme();
+    showToast("Studio theme: " + themePref);
+  });
+  applyTheme();
 
   // --- Floating Monochrome Toast & First-Load Onboarding Hint ---
   const toastEl = document.createElement("div");
@@ -610,7 +744,7 @@ function bootFlimsyStudio() {
       onboardHintEl.className = "onboard-hint";
       onboardHintEl.id = "flimsy-onboard-hint";
       onboardHintEl.innerHTML =
-        '<span>Flimsy ready — press</span><span class="onboard-kbd">Alt+X</span><span>to inspect</span>';
+        '<span>Flimsy is ready. Press</span><span class="onboard-kbd">Alt+X</span><span>to edit this page</span>';
       onboardHintEl.addEventListener("click", () => {
         dismissOnboardHint(true);
         toggleInspect(true);
@@ -619,6 +753,68 @@ function bootFlimsyStudio() {
       setTimeout(() => dismissOnboardHint(false), 6500);
     }
   } catch {}
+
+  // --- Three-step first-run coach, shown inside the open studio ---
+  const COACH_STEPS = [
+    "Click an element and drag a handle to resize it",
+    "Open Color and pick a token or swatch",
+    'Press <span class="coach-kbd">Shift+S</span> to write it to your source',
+  ];
+  const coachEl = document.createElement("div");
+  coachEl.className = "coach";
+  coachEl.id = "flimsy-coach";
+  shadow.appendChild(coachEl);
+  let coachStep = 0;
+  let coachDone = false;
+  try {
+    coachDone = window.localStorage.getItem("flimsy:coach") === "done";
+  } catch {}
+  function renderCoach() {
+    coachEl.classList.toggle("show", isInspectActive && !coachDone);
+    if (coachDone) return;
+    coachEl.innerHTML =
+      '<div class="coach-head"><span class="coach-title">Try it in 3 steps</span>' +
+      '<button class="icon-btn" id="flimsy-coach-close" aria-label="Dismiss guide">' +
+      ICONS.close +
+      '</button></div><ol class="coach-steps">' +
+      COACH_STEPS.map(
+        (text, i) =>
+          '<li class="coach-step' +
+          (i < coachStep ? " done" : i === coachStep ? " current" : "") +
+          '"><span class="coach-num">' +
+          (i < coachStep ? ICONS.check : i + 1) +
+          "</span><span>" +
+          text +
+          "</span></li>",
+      ).join("") +
+      "</ol>";
+    coachEl
+      .querySelector("#flimsy-coach-close")
+      .addEventListener("click", () => finishCoach());
+  }
+  function finishCoach() {
+    coachDone = true;
+    try {
+      window.localStorage.setItem("flimsy:coach", "done");
+    } catch {}
+    coachEl.classList.remove("show");
+  }
+  function advanceCoach(fromStep: number) {
+    if (coachDone || coachStep !== fromStep) return;
+    coachStep = fromStep + 1;
+    if (coachStep >= COACH_STEPS.length) {
+      renderCoach();
+      setTimeout(finishCoach, 1400);
+    } else {
+      renderCoach();
+    }
+  }
+  new MutationObserver(() => {
+    if (dockSyncBadge.classList.contains("synced")) {
+      coachStep = Math.max(coachStep, COACH_STEPS.length - 1);
+      advanceCoach(COACH_STEPS.length - 1);
+    }
+  }).observe(dockSyncBadge, { attributes: true, attributeFilter: ["class"] });
 
   // --- Insert New Element Floating Popover ---
   const insertPopover = document.createElement("div");
@@ -638,9 +834,9 @@ function bootFlimsyStudio() {
   const dimPillSpan = q<HTMLDivElement>(highlightBox, ".dim-pill");
   const rotateHandle = q<HTMLDivElement>(highlightBox, "#flimsy-rotate-handle");
 
-  // --- Left Floating Layers Tree Panel ---
+  // --- Left rail: layers tree ---
   const layersPanel = document.createElement("div");
-  layersPanel.className = "glass-card layers-panel no-scroll";
+  layersPanel.className = "rail layers-panel";
   layersPanel.id = "flimsy-layers-panel";
   layersPanel.innerHTML = createLayersPanelHTML();
   shadow.appendChild(layersPanel);
@@ -659,9 +855,9 @@ function bootFlimsyStudio() {
     "#flimsy-layers-refresh",
   );
 
-  // --- Right Floating Streamlined Inspector Card ---
+  // --- Right rail: inspector ---
   const panel = document.createElement("div");
-  panel.className = "glass-card studio-panel no-scroll";
+  panel.className = "rail studio-panel is-empty";
   panel.innerHTML = createInspectorPanelHTML();
   shadow.appendChild(panel);
 
@@ -673,7 +869,7 @@ function bootFlimsyStudio() {
 
   // --- Searchable Typography Font Modal ---
   const fontModal = document.createElement("div");
-  fontModal.className = "font-modal no-scroll";
+  fontModal.className = "font-modal";
   fontModal.innerHTML = createFontModalHTML();
   shadow.appendChild(fontModal);
 
@@ -713,9 +909,9 @@ function bootFlimsyStudio() {
     scopeInstanceBtn.classList.toggle("active", editScope === "instance");
     scopeInstanceBtn.disabled = !activeCallSite;
     if (!activeCallSite) {
-      scopeInstanceBtn.title = "Available when rendered via a parent component call site";
+      scopeInstanceBtn.setAttribute("data-tip", "Available when rendered via a parent component call site");
     } else {
-      scopeInstanceBtn.title = "Scope override to <" + activeCallSite.name + " className=... />";
+      scopeInstanceBtn.setAttribute("data-tip", "Scope override to <" + activeCallSite.name + " className=... />");
     }
     const shortFile = (file || "").split("/").pop() || file;
     if (editScope === "instance" && activeCallSite) {
@@ -784,7 +980,8 @@ function bootFlimsyStudio() {
   const posXInput = q<HTMLInputElement>(panel, "#flimsy-pos-x-input");
   const posYInput = q<HTMLInputElement>(panel, "#flimsy-pos-y-input");
   const gapInput = q<HTMLInputElement>(panel, "#flimsy-gap-input");
-  const padInput = q<HTMLInputElement>(panel, "#flimsy-pad-input");
+  const padXInput = q<HTMLInputElement>(panel, "#flimsy-padx-input");
+  const padYInput = q<HTMLInputElement>(panel, "#flimsy-pady-input");
   const radiusInput = q<HTMLInputElement>(panel, "#flimsy-radius-input");
   const opacitySlider = q<HTMLInputElement>(panel, "#flimsy-opacity-slider");
   const opacityValLabel = q<HTMLSpanElement>(panel, "#flimsy-opacity-val");
@@ -870,7 +1067,7 @@ function bootFlimsyStudio() {
       }
     };
     rec.onerror = () => {
-      showToast("Voice input stopped — check mic permission");
+      showToast("Voice input stopped. Check mic permission.");
     };
     rec.onend = () => {
       isListeningVoice = false;
@@ -998,12 +1195,10 @@ function bootFlimsyStudio() {
   function setAccordionState(which, open) {
     if (which === "border") {
       isBorderSectionOpen = open;
-      borderBody.classList.toggle("open", open);
-      borderAccordionIcon.innerHTML = open ? ICONS.minus : ICONS.plus;
+      borderAccordionBtn.setAttribute("aria-expanded", String(open));
     } else {
       isEffectsSectionOpen = open;
-      effectsBody.classList.toggle("open", open);
-      effectsAccordionIcon.innerHTML = open ? ICONS.minus : ICONS.plus;
+      effectsAccordionBtn.setAttribute("aria-expanded", String(open));
     }
   }
 
@@ -1013,6 +1208,13 @@ function bootFlimsyStudio() {
   effectsAccordionBtn.addEventListener("click", () =>
     setAccordionState("effects", !isEffectsSectionOpen),
   );
+
+  panel.querySelectorAll(".section-head:not([id])").forEach((head) => {
+    head.addEventListener("click", () => {
+      const open = head.getAttribute("aria-expanded") !== "true";
+      head.setAttribute("aria-expanded", String(open));
+    });
+  });
 
   function updateUndoRedoUI() {
     undoBtn.disabled = historyBusy || undoStack.length === 0;
@@ -1025,15 +1227,17 @@ function bootFlimsyStudio() {
     if (dirtyCount > 0) {
       dockSyncBadge.className = "sync-status-badge dirty";
       dockSyncBadge.querySelector(".text").textContent =
-        "Unsaved" + countLabel + " (Shift+S)";
+        "Unsaved" + countLabel;
       syncBtn.classList.add("dirty");
-      syncBtn.textContent = "Sync to Code" + countLabel + " (Shift+S)";
+      syncBtn.textContent = "Sync to code" + countLabel;
+      advanceCoach(0);
     } else {
       dockSyncBadge.className = "sync-status-badge";
       dockSyncBadge.querySelector(".text").textContent = "In sync";
       syncBtn.classList.remove("dirty");
       syncBtn.textContent = "In Sync";
     }
+    syncBtn.closest(".sync-footer").classList.toggle("is-dirty", dirtyCount > 0);
   }
 
   function renderDiff() {
@@ -1390,8 +1594,13 @@ function bootFlimsyStudio() {
       const radPx = Math.round(parseFloat(cs.borderTopLeftRadius) || 0);
       radiusInput.value = radPx + "px";
 
-      const padPx = Math.round(parseFloat(cs.paddingTop) || 0);
-      padInput.value = padPx + "px";
+      const px = (v: string) => Math.round(parseFloat(v) || 0);
+      const padL = px(cs.paddingLeft);
+      const padR = px(cs.paddingRight);
+      const padT = px(cs.paddingTop);
+      const padB = px(cs.paddingBottom);
+      padXInput.value = padL === padR ? padL + "px" : padL + " / " + padR;
+      padYInput.value = padT === padB ? padT + "px" : padT + " / " + padB;
 
       const gapVal = parseFloat(cs.gap);
       gapInput.value = !Number.isNaN(gapVal)
@@ -1408,23 +1617,76 @@ function bootFlimsyStudio() {
           fontToken === "font-" + f.name.toLowerCase(),
       );
       if (found) currentFontName.textContent = found.name;
+    } else if (selectedTarget) {
+      const first = window
+        .getComputedStyle(selectedTarget)
+        .fontFamily.split(",")[0]
+        .trim()
+        .replace(/^["']|["']$/g, "");
+      currentFontName.textContent = first || "Default";
     }
+
+    // A select with no matching class shows the computed value instead of a made-up default.
+    const setComputedOption = (sel: HTMLSelectElement, label: string) => {
+      let opt = sel.querySelector<HTMLOptionElement>("option[data-computed]");
+      if (!opt) {
+        opt = document.createElement("option");
+        opt.setAttribute("data-computed", "");
+        opt.value = "";
+        opt.disabled = true;
+        opt.hidden = true;
+        sel.appendChild(opt);
+      }
+      opt.textContent = label;
+      sel.value = "";
+    };
+    const computed = selectedTarget
+      ? window.getComputedStyle(selectedTarget)
+      : null;
+    const fontPx = computed ? parseFloat(computed.fontSize) || 16 : 16;
 
     // Weight, Leading, Tracking selects
     const weightTok = scopedTokens.find((t) =>
       /^font-(light|normal|medium|semibold|bold|extrabold)$/.test(t),
     );
-    weightSelect.value = weightTok || "font-normal";
+    if (weightTok) weightSelect.value = weightTok;
+    else if (computed) {
+      const byWeight: Record<string, string> = {
+        "300": "font-light",
+        "400": "font-normal",
+        "500": "font-medium",
+        "600": "font-semibold",
+        "700": "font-bold",
+        "800": "font-extrabold",
+      };
+      if (byWeight[computed.fontWeight]) weightSelect.value = byWeight[computed.fontWeight];
+      else setComputedOption(weightSelect, computed.fontWeight);
+    } else weightSelect.value = "font-normal";
 
     const leadTok = scopedTokens.find((t) =>
       /^leading-(none|tight|snug|normal|relaxed|loose)$/.test(t),
     );
-    leadingSelect.value = leadTok || "leading-normal";
+    if (leadTok) leadingSelect.value = leadTok;
+    else if (computed) {
+      const lh = parseFloat(computed.lineHeight);
+      setComputedOption(
+        leadingSelect,
+        Number.isNaN(lh) ? "Normal" : String(Math.round((lh / fontPx) * 100) / 100),
+      );
+    } else leadingSelect.value = "leading-normal";
 
     const trackTok = scopedTokens.find((t) =>
       /^tracking-(tighter|tight|normal|wide|wider|widest)$/.test(t),
     );
-    trackingSelect.value = trackTok || "tracking-normal";
+    if (trackTok) trackingSelect.value = trackTok;
+    else if (computed) {
+      const ls = parseFloat(computed.letterSpacing);
+      if (Number.isNaN(ls) || ls === 0) trackingSelect.value = "tracking-normal";
+      else {
+        const pct = Math.round((ls / fontPx) * 1000) / 10;
+        setComputedOption(trackingSelect, (pct > 0 ? "+" : "") + pct + "%");
+      }
+    } else trackingSelect.value = "tracking-normal";
 
     // Opacity slider
     let opVal = 100;
@@ -1445,6 +1707,7 @@ function bootFlimsyStudio() {
     layersToggleBtn.classList.toggle("subtle-active", isLayersOpen);
     layersPanel.style.display =
       isInspectActive && isLayersOpen ? "flex" : "none";
+    syncRails();
   }
 
   function clearSelection() {
@@ -1459,6 +1722,8 @@ function bootFlimsyStudio() {
     multiBoxesLayer.innerHTML = "";
     clearMeasureGuides();
     panel.style.display = "none";
+    panel.classList.add("is-empty");
+    elemTagDisplay.textContent = "Inspector";
     colorModal.style.display = "none";
     fontModal.style.display = "none";
     if (hadSelection) {
@@ -1519,9 +1784,10 @@ function bootFlimsyStudio() {
   }
 
   // --- Insert New Elements (+ Box / Text / Button / Image) ---
-  function setInsertPopoverOpen(open: boolean) {
+  function setInsertPopoverOpen(open: boolean, anchor: Element = insertBtn) {
     isInsertPopoverOpen = open;
     insertPopover.style.display = open ? "flex" : "none";
+    if (open) placePopover(insertPopover, anchor, anchor === insertBtn ? "above" : "below");
     insertBtn.classList.toggle("active", open);
     if (open) {
       const canNest =
@@ -1805,12 +2071,14 @@ function bootFlimsyStudio() {
       hoveredTarget = null;
       clearSelection();
       layersPanel.style.display = "none";
+      syncRails();
     } else {
       renderFullLayersTree();
       syncLayersVisibility();
     }
     dockBtn.classList.toggle("active", isInspectActive && !isHandTool);
     dockExtra.style.display = isInspectActive ? "flex" : "none";
+    renderCoach();
   }
 
   function toggleAIDrawer(force?: boolean) {
@@ -1836,7 +2104,7 @@ function bootFlimsyStudio() {
     setInsertPopoverOpen(!isInsertPopoverOpen);
   });
   layersInsertBtn.addEventListener("click", () => {
-    setInsertPopoverOpen(!isInsertPopoverOpen);
+    setInsertPopoverOpen(!isInsertPopoverOpen, layersInsertBtn);
   });
   vpFullBtn.addEventListener("click", () => setViewportPreset("full"));
   vpTabletBtn.addEventListener("click", () => setViewportPreset("768"));
@@ -2299,7 +2567,7 @@ function bootFlimsyStudio() {
         );
         showToast(
           copiedStyleClasses.length > 0
-            ? "Copied style (" + copiedStyleClasses.length + " classes) — Ctrl+Alt+V to paste"
+            ? "Copied style (" + copiedStyleClasses.length + " classes). Ctrl+Alt+V pastes it."
             : "No visual style classes to copy",
         );
         return;
@@ -2813,6 +3081,19 @@ function bootFlimsyStudio() {
   });
 
   // --- Full Recursive Layers Tree with Custom Flimsy Badges, Collapse/Expand, & Re-parenting ---
+  // Keep the tree in step with the page (HMR, inserts, text edits) while Layers is open.
+  let layersRefreshTimer: any = null;
+  new MutationObserver((records) => {
+    if (!isInspectActive || !isLayersOpen) return;
+    if (records.every((r) => container.contains(r.target))) return;
+    if (layersRefreshTimer) clearTimeout(layersRefreshTimer);
+    layersRefreshTimer = setTimeout(() => renderFullLayersTree(), 200);
+  }).observe(document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+
   function getLayerNodeKey(el) {
     return (
       (el.getAttribute("data-flimsy-file") || "") +
@@ -2830,7 +3111,7 @@ function bootFlimsyStudio() {
     );
     if (allTagged.length === 0) {
       trailContainer.innerHTML =
-        '<div style="font-size:10.5px; color:var(--ink-muted); padding:6px;">No components tagged.</div>';
+        '<div class="trail-empty">No tagged elements on this page.</div>';
       return;
     }
 
@@ -2873,34 +3154,50 @@ function bootFlimsyStudio() {
         "trail-item" +
         (isSelected ? " active" : "") +
         (isComp ? " is-component" : "");
-      row.style.paddingLeft = 4 + depth * 11 + "px";
+      row.style.paddingLeft = 4 + depth * 12 + "px";
       row.draggable = true;
 
-      const badgeHtml = isComp
-        ? '<span class="type-icon comp-icon" title="React Component">' +
-          ICONS.compDiamond +
-          "</span>"
+      const tag = el.tagName.toLowerCase();
+      const glyph = isComp
+        ? ICONS.component
         : isText
-          ? '<span class="type-icon text-icon" title="Text Layer">T</span>'
-          : '<span class="type-icon frame-icon" title="Container">' +
-            ICONS.frameBracket +
-            "</span>";
+          ? ICONS.text
+          : tag === "img" || tag === "svg" || tag === "picture"
+            ? ICONS.image
+            : tag === "button" || tag === "a"
+              ? ICONS.buttonEl
+              : ICONS.frame;
+      const badgeHtml =
+        '<span class="type-icon ' +
+        (isComp ? "comp-icon" : isText ? "text-icon" : "frame-icon") +
+        '">' +
+        glyph +
+        "</span>";
 
       const caretHtml = hasChildren
         ? '<button class="caret-btn' +
           (isCollapsed ? " collapsed" : "") +
-          '" title="Toggle subtree">' +
+          '" aria-label="Toggle children">' +
           ICONS.chevronDown +
           "</button>"
         : '<span class="caret-spacer"></span>';
 
+      const esc = (v: string) =>
+        v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const preview = isText
+        ? (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40)
+        : "";
       const displayLabel =
         isComp && comp
-          ? comp + '<span class="node-tag-dim">&lt;' + name + "&gt;</span>"
-          : '<span style="font-family:ui-monospace,monospace; font-size:10.5px;">&lt;' +
-            name +
-            "&gt;</span>";
+          ? esc(comp) + '<span class="node-tag-dim">' + esc(name) + "</span>"
+          : preview
+            ? esc(preview) + '<span class="node-tag-dim">' + esc(name) + "</span>"
+            : '<span class="node-tag">' + esc(name) + "</span>";
 
+      row.setAttribute("role", "treeitem");
+      row.setAttribute("aria-selected", String(isSelected));
+      row.setAttribute("aria-level", String(depth + 1));
+      if (hasChildren) row.setAttribute("aria-expanded", String(!isCollapsed));
       row.innerHTML = `
         ${caretHtml}
         <div class="trail-title">
@@ -2908,10 +3205,10 @@ function bootFlimsyStudio() {
           <span class="node-name">${displayLabel}</span>
         </div>
         <div class="trail-actions">
-          <button class="trail-btn btn-up" title="Move Up">${ICONS.up}</button>
-          <button class="trail-btn btn-down" title="Move Down">${ICONS.down}</button>
-          <button class="trail-btn btn-dup" title="Duplicate (Ctrl+D)">${ICONS.copy}</button>
-          <button class="trail-btn btn-del" title="Delete (Del)">${ICONS.trash}</button>
+          <button class="trail-btn btn-up" data-tip="Move up" aria-label="Move up">${ICONS.chevronUp}</button>
+          <button class="trail-btn btn-down" data-tip="Move down" aria-label="Move down">${ICONS.chevronDown}</button>
+          <button class="trail-btn btn-dup" data-tip="Duplicate (Ctrl+D)" aria-label="Duplicate">${ICONS.copy}</button>
+          <button class="trail-btn btn-del" data-tip="Delete (Del)" aria-label="Delete">${ICONS.trash}</button>
         </div>
       `;
 
@@ -3296,7 +3593,7 @@ function bootFlimsyStudio() {
     elemTagDisplay.textContent = isComp && comp ? comp : "<" + name + ">";
     elemTagDisplay.classList.toggle("is-comp", isComp);
     elemLocDisplay.textContent = file.split("/").pop() + ":" + line;
-    elemLocDisplay.title = file + ":" + line;
+    elemLocDisplay.setAttribute("data-tip", file + ":" + line);
 
     // Show inline Text row only when element is text-bearing
     textGroup.style.display = isTextElement(selectedTarget) ? "flex" : "none";
@@ -3317,8 +3614,7 @@ function bootFlimsyStudio() {
       activeCallSite = null;
       editScope = "shared";
       instanceBadge.textContent = selectedTargets.length + " selected";
-      instanceBadge.title =
-        "Batch editing " + selectedTargets.length + " elements";
+      instanceBadge.setAttribute("data-tip", "Batch editing " + selectedTargets.length + " elements");
       instanceBadge.style.display = "inline-block";
       scopeBar.style.display = "none";
     } else {
@@ -3351,8 +3647,7 @@ function bootFlimsyStudio() {
 
       if (matchingElements.length > 1) {
         instanceBadge.textContent = matchingElements.length + "x";
-        instanceBadge.title =
-          matchingElements.length + " shared instances of this element on page";
+        instanceBadge.setAttribute("data-tip", matchingElements.length + " shared instances of this element on page");
         instanceBadge.style.display = "inline-block";
       } else {
         instanceBadge.style.display = "none";
@@ -3396,6 +3691,7 @@ function bootFlimsyStudio() {
     syncStatus.style.display = "none";
     syncBtn.disabled = false;
     panel.style.display = "flex";
+    panel.classList.remove("is-empty");
     syncLayersVisibility();
   }
 
@@ -3925,8 +4221,12 @@ function bootFlimsyStudio() {
     applyOptimisticClass(cls);
   });
 
-  padInput.addEventListener("change", () => {
-    const cls = applyLengthField(padInput, "p", "Padding");
+  padXInput.addEventListener("change", () => {
+    const cls = applyLengthField(padXInput, "px", "Padding X");
+    if (cls) applyOptimisticClass(cls);
+  });
+  padYInput.addEventListener("change", () => {
+    const cls = applyLengthField(padYInput, "py", "Padding Y");
     if (cls) applyOptimisticClass(cls);
   });
 
@@ -4206,7 +4506,7 @@ function bootFlimsyStudio() {
       return;
     }
 
-    tokensSection.style.display = "block";
+    tokensSection.style.display = "flex";
     tokens.forEach((tok) => {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -4218,7 +4518,7 @@ function bootFlimsyStudio() {
             ? "border-"
             : "bg-";
       const twClass = prefix + tok.name;
-      chip.title = twClass + " (" + tok.cssVar + ")";
+      chip.setAttribute("data-tip", twClass + " (" + tok.cssVar + ")");
 
       const sw = document.createElement("span");
       sw.className = "token-swatch";
@@ -4238,6 +4538,7 @@ function bootFlimsyStudio() {
         colorThumb.style.background = "var(" + tok.cssVar + ")";
         colorHexLabel.textContent = twClass;
         showToast("Applied token " + twClass);
+        advanceCoach(1);
       });
       tokensGrid.appendChild(chip);
     });
@@ -4246,36 +4547,35 @@ function bootFlimsyStudio() {
   function populateDocumentColors() {
     populateDesignTokens();
     docColorsGrid.innerHTML = "";
-    const colors = new Set([
-      "#ffffff",
-      "#09090b",
-      "#f4f4f5",
-      "#71717a",
-      "#0ea5e9",
-      "#10b981",
-      "#7c3aed",
-      "#f43f5e",
-    ]);
+    const colors = new Set<string>();
 
     const all = document.querySelectorAll("*");
     for (let i = 0; i < all.length && colors.size < 16; i++) {
       const el = all[i];
       if (el.id === "flimsy-root" || el.closest("#flimsy-root")) continue;
       const s = window.getComputedStyle(el);
-      const parsed = rgbStringToHexAndAlpha(s.backgroundColor);
-      if (parsed) colors.add(parsed.hex);
+      for (const value of [s.backgroundColor, s.color, s.borderTopColor]) {
+        const parsed = rgbStringToHexAndAlpha(value);
+        if (parsed && parsed.alpha > 0) colors.add(parsed.hex);
+      }
+    }
+    if (colors.size === 0) {
+      docColorsGrid.innerHTML = '<span class="doc-colors-empty">No colors found</span>';
     }
 
     colors.forEach((c) => {
-      const chip = document.createElement("div");
+      const chip = document.createElement("button");
+      chip.type = "button";
       chip.className = "doc-chip";
+      chip.setAttribute("aria-label", c);
       chip.style.background = c;
-      chip.title = c;
+      chip.setAttribute("data-tip", c);
       chip.addEventListener("click", () => {
         colorThumb.style.background = c;
         colorHexLabel.textContent = c.toUpperCase();
         modalHexInput.value = c.toUpperCase();
         applyActiveColor(c, currentColorAlpha, false);
+        advanceCoach(1);
       });
       docColorsGrid.appendChild(chip);
     });
@@ -4376,6 +4676,7 @@ function bootFlimsyStudio() {
       syncColorTriggerFromSelected();
       drawColorCanvas(currentColorHsv[0]);
       populateDocumentColors();
+      placePopover(colorModal, colorTrigger, "rail");
       const wrapRect = colorCanvasWrap.getBoundingClientRect();
       if (wrapRect.width) {
         canvasThumb.style.left =
@@ -4415,7 +4716,7 @@ function bootFlimsyStudio() {
       row.style.fontFamily = font.family;
       row.innerHTML = `
         <span>${font.name}</span>
-        <span style="font-size:9.5px; opacity:0.55; font-family:Inter, sans-serif;">${font.category}</span>
+        <span class="font-cat">${font.category}</span>
       `;
       row.addEventListener("click", () => {
         currentFontName.textContent = font.name;
@@ -4458,6 +4759,7 @@ function bootFlimsyStudio() {
       colorModal.style.display = "none";
       fontSearch.value = "";
       renderFontList();
+      placePopover(fontModal, fontTrigger, "rail");
       fontSearch.focus();
     }
   });
