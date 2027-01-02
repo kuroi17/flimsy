@@ -18,6 +18,8 @@ export interface FlimsyApiHandlerOptions {
   corsLocalhost?: boolean;
   /** Optional API base URL prepended to client fetches when served cross-origin. */
   apiBase?: string;
+  /** Optional hook invoked after a source file is written or restored so dev servers can invalidate cached modules. */
+  onFileWritten?: (fullPath: string) => void;
 }
 
 const LOCALHOST_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -229,7 +231,13 @@ export async function handleFlimsyApiRequest(
       }
       const results = [];
       for (const f of files) {
-        results.push(await restoreSourceFile({ filePath: f.file, code: f.code, rootDir }));
+        const r = await restoreSourceFile({ filePath: f.file, code: f.code, rootDir });
+        results.push(r);
+        if (r.success && options.onFileWritten) {
+          try {
+            options.onFileWritten(resolveSafeProjectPath(f.file, rootDir));
+          } catch {}
+        }
       }
       const failed = results.find((r) => !r.success);
       res.end(
@@ -254,6 +262,7 @@ export async function handleFlimsyApiRequest(
 
       if (Array.isArray(data.updates)) {
         const results = [];
+        const touched = new Set<string>();
         let allSuccess = true;
         let latestMtime = 0;
         for (const item of data.updates) {
@@ -267,8 +276,17 @@ export async function handleFlimsyApiRequest(
             rootDir,
           });
           results.push(resItem);
-          if (!resItem.success) allSuccess = false;
+          if (resItem.success) {
+            try {
+              touched.add(resolveSafeProjectPath(item.file, rootDir));
+            } catch {}
+          } else {
+            allSuccess = false;
+          }
           if (resItem.mtime && resItem.mtime > latestMtime) latestMtime = resItem.mtime;
+        }
+        if (options.onFileWritten) {
+          for (const fp of touched) options.onFileWritten(fp);
         }
         res.setHeader('Content-Type', 'application/json');
         res.end(
@@ -292,6 +310,11 @@ export async function handleFlimsyApiRequest(
         force: Boolean(data.force),
         rootDir,
       });
+      if (result.success && options.onFileWritten && typeof data.file === 'string') {
+        try {
+          options.onFileWritten(resolveSafeProjectPath(data.file, rootDir));
+        } catch {}
+      }
 
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify(result));

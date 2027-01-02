@@ -51,7 +51,17 @@ export function flimsy(options: FlimsyOptions = {}): Plugin {
       if (options.enabled === false || isDuplicate) return;
 
       server.middlewares.use(async (req, res, next) => {
-        const handled = await handleFlimsyApiRequest(req, res, root);
+        const handled = await handleFlimsyApiRequest(req, res, root, {
+          onFileWritten: (fullPath) => {
+            const normalized = fullPath.replace(/\\/g, '/');
+            const mods = server.moduleGraph.getModulesByFile(normalized);
+            if (mods) {
+              for (const mod of mods) {
+                server.moduleGraph.invalidateModule(mod);
+              }
+            }
+          },
+        });
         if (!handled) next();
       });
     },

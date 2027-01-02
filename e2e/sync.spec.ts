@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   SANDBOX_URL,
-  SANDBOX_APP,
+  SANDBOX_HERO,
   snapshotFiles,
   openStudio,
   select,
@@ -12,7 +12,7 @@ import {
   waitForFile,
 } from './helpers';
 
-const files = snapshotFiles([SANDBOX_APP]);
+const files = snapshotFiles([SANDBOX_HERO]);
 test.afterEach(() => files.restore());
 
 test.beforeEach(async ({ page }) => {
@@ -20,60 +20,58 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Shift+S syncs every dirty element, not just the selection', async ({ page }) => {
-  const btn = page.getByRole('button', { name: 'Get Started' });
+  const btn = page.getByRole('button', { name: 'Start an order' });
   const h1 = page.locator('h1');
   await select(page, btn);
   await setField(page, '#flimsy-radius-input', '0');
   await select(page, h1);
-  await setField(page, '#flimsy-pad-input', '16');
+  await setField(page, '#flimsy-padx-input', '16');
   await expect(badge(page)).toContainText('Unsaved (2)');
 
-  // Focus is still in the Pad field: Shift+S must still sync
+  // Focus is still in the Pad X field: Shift+S must still sync
   await page.keyboard.press('Shift+S');
   await waitForFile(
-    SANDBOX_APP,
+    SANDBOX_HERO,
     (code) =>
-      /<button className="[^"]*rounded-none[^"]*">\s*Get Started/.test(code) &&
-      /<h1 className="[^"]*\bp-4\b[^"]*">/.test(code),
+      /<button className="[^"]*rounded-none[^"]*">\s*Start an order/.test(code) &&
+      /<h1 className="[^"]*\bpx-4\b[^"]*">/.test(code),
   );
   await expect(badge(page)).toHaveText('In sync');
 
-  // Only the two class attributes changed
-  const before = files.original(SANDBOX_APP).split('\n');
-  const after = read(SANDBOX_APP).split('\n');
+  const before = files.original(SANDBOX_HERO).split('\n');
+  const after = read(SANDBOX_HERO).split('\n');
   expect(after.length).toBe(before.length);
   expect(after.filter((line, i) => line !== before[i]).length).toBe(2);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Get Started' })).toHaveClass(/rounded-none/);
-  await expect(page.locator('h1')).toHaveClass(/(^|\s)p-4(\s|$)/);
+  await expect(page.getByRole('button', { name: 'Start an order' })).toHaveClass(/rounded-none/);
+  await expect(page.locator('h1')).toHaveClass(/(^|\s)px-4(\s|$)/);
 });
 
 test('Undo after a sync restores the file, and a second sync is not a false conflict', async ({ page }) => {
-  const original = files.original(SANDBOX_APP);
-  const btn = page.getByRole('button', { name: 'Get Started' });
+  const original = files.original(SANDBOX_HERO);
+  const btn = page.getByRole('button', { name: 'Start an order' });
   await select(page, btn);
   await setField(page, '#flimsy-radius-input', '0');
   await ui(page, '#flimsy-sync-btn').click();
-  await waitForFile(SANDBOX_APP, (code) => code.includes('rounded-none'));
+  await waitForFile(SANDBOX_HERO, (code) => code.includes('rounded-none'));
 
-  await setField(page, '#flimsy-pad-input', '40');
+  await setField(page, '#flimsy-padx-input', '40');
   await ui(page, '#flimsy-sync-btn').click();
-  await waitForFile(SANDBOX_APP, (code) => /rounded-none/.test(code) && /\bp-10\b/.test(code));
+  await waitForFile(SANDBOX_HERO, (code) => /rounded-none/.test(code) && /\bpx-10\b/.test(code));
   await expect(badge(page)).toHaveText('In sync');
 
-  // Undo: pad edit, then the second sync, then... back to the original file
   await page.keyboard.press('Control+z');
-  await waitForFile(SANDBOX_APP, (code) => !/\bp-10\b/.test(code) && code.includes('rounded-none'));
+  await waitForFile(SANDBOX_HERO, (code) => !/\bpx-10\b/.test(code) && code.includes('rounded-none'));
   await expect(badge(page)).toContainText('Unsaved');
-  await expect(btn).toHaveClass(/(^|\s)p-10(\s|$)/);
+  await expect(btn).toHaveClass(/(^|\s)px-10(\s|$)/);
   await page.keyboard.press('Control+z');
-  await expect(btn).not.toHaveClass(/(^|\s)p-10(\s|$)/);
+  await expect(btn).not.toHaveClass(/(^|\s)px-10(\s|$)/);
   await page.keyboard.press('Control+z');
-  await waitForFile(SANDBOX_APP, (code) => code === original);
+  await waitForFile(SANDBOX_HERO, (code) => code === original);
   await expect(btn).toHaveClass(/rounded-none/);
   await page.keyboard.press('Control+z');
-  await expect(btn).toHaveClass(/rounded-lg/);
+  await expect(btn).toHaveClass(/rounded-md/);
   await expect(badge(page)).toHaveText('In sync');
 });
 
@@ -82,7 +80,7 @@ test('text with JSX-significant characters syncs as valid, escaped JSX', async (
   await select(page, h1);
   await ui(page, '#flimsy-text-input').fill('Hello {braces} <tag> & more');
   await ui(page, '#flimsy-sync-btn').click();
-  await waitForFile(SANDBOX_APP, (code) =>
+  await waitForFile(SANDBOX_HERO, (code) =>
     code.includes('Hello &#123;braces&#125; &lt;tag&gt; &amp; more'),
   );
   await expect(page.locator('vite-error-overlay')).toHaveCount(0);
@@ -91,15 +89,15 @@ test('text with JSX-significant characters syncs as valid, escaped JSX', async (
 });
 
 test('Reset on a container keeps its children', async ({ page }) => {
-  const row = page.locator('main > div').first().locator('> div');
-  await select(page, row);
+  const row = page.locator('[data-flimsy-comp="Hero"]').first();
+  const box = (await row.boundingBox())!;
+  await row.click({ position: { x: Math.max(4, box.width - 6), y: 4 } });
   await setField(page, '#flimsy-gap-input', '32');
   await expect(row).toHaveClass(/(^|\s)gap-8(\s|$)/);
   await ui(page, '#flimsy-discard-btn').click();
   await expect(row).not.toHaveClass(/(^|\s)gap-8(\s|$)/);
-  await expect(row.getByRole('button')).toHaveCount(2);
+  await expect(row.locator('button, a')).toHaveCount(2);
   await expect(badge(page)).toHaveText('In sync');
-  // Reset is itself undoable
   await page.keyboard.press('Control+z');
   await expect(row).toHaveClass(/(^|\s)gap-8(\s|$)/);
 });
@@ -122,15 +120,15 @@ test('dock Text tool and the T shortcut commit text edits', async ({ page }) => 
   await page.keyboard.press('Enter');
 
   await page.keyboard.press('Shift+S');
-  await waitForFile(SANDBOX_APP, (code) => code.includes('Typed with T'));
+  await waitForFile(SANDBOX_HERO, (code) => code.includes('Typed with T'));
   await page.keyboard.press('Control+z');
-  await waitForFile(SANDBOX_APP, (code) => code === files.original(SANDBOX_APP));
+  await waitForFile(SANDBOX_HERO, (code) => code === files.original(SANDBOX_HERO));
 });
 
 test('Alt+C puts the JSX snippet on the clipboard', async ({ page }) => {
-  await select(page, page.getByRole('button', { name: 'Get Started' }));
+  await select(page, page.getByRole('button', { name: 'Start an order' }));
   await page.keyboard.press('Alt+c');
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/<button className="px-6 py-3[^"]*">\s*Get Started\s*<\/button>/);
+    .toMatch(/<button className="h-10 px-4[^"]*">\s*Start an order\s*<\/button>/);
 });

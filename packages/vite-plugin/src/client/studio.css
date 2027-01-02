@@ -557,7 +557,8 @@ svg { display: block; flex-shrink: 0; }
   flex-shrink: 0;
 }
 .trail-item:hover .trail-actions,
-.trail-item:focus-within .trail-actions { display: flex; }
+.trail-item:focus-within .trail-actions,
+.trail-item.active .trail-actions { display: flex; }
 .trail-btn {
   background: transparent;
   border: none;

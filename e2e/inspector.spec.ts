@@ -1,16 +1,19 @@
 import { test, expect } from '@playwright/test';
-import { SANDBOX_URL, SANDBOX_APP, snapshotFiles, openStudio, select, setField, ui } from './helpers';
+import { SANDBOX_URL, SANDBOX_HERO, snapshotFiles, openStudio, select, setField, ui } from './helpers';
 
-const files = snapshotFiles([SANDBOX_APP]);
+const files = snapshotFiles([SANDBOX_HERO]);
 test.afterEach(() => files.restore());
+
+const row = (page) => page.locator('[data-flimsy-comp="Hero"]').first();
+const toast = (page) => ui(page, '#flimsy-toast');
 
 test.beforeEach(async ({ page }) => {
   await openStudio(page, SANDBOX_URL);
-  await select(page, page.locator('main > div').first().locator('> div'));
+  // Click the empty right edge of the Hero container so nested text/buttons are not hit
+  const box = (await row(page).boundingBox())!;
+  await row(page).click({ position: { x: Math.max(4, box.width - 6), y: 4 } });
+  await expect(ui(page, '#flimsy-gap-input')).toBeVisible();
 });
-
-const row = (page) => page.locator('main > div').first().locator('> div');
-const toast = (page) => ui(page, '#flimsy-toast');
 
 test('per-side padding uses the same px scale as the linked field', async ({ page }) => {
   await ui(page, '#flimsy-pad-link-btn').click();

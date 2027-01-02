@@ -1,7 +1,12 @@
 import { defineConfig } from '@playwright/test';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(__dirname, '..');
+const systemChrome = [
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+].find((p) => fs.existsSync(p));
 
 export const SANDBOX_URL = 'http://localhost:5184/';
 export const PLAYGROUND_URL = 'http://localhost:5183/';
@@ -19,6 +24,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     browserName: 'chromium',
+    ...(systemChrome ? { launchOptions: { executablePath: systemChrome } } : {}),
     viewport: { width: 1440, height: 900 },
     permissions: ['clipboard-read', 'clipboard-write'],
   },

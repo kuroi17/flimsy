@@ -7,8 +7,9 @@ export const SANDBOX_URL = 'http://localhost:5184/';
 export const PLAYGROUND_URL = 'http://localhost:5183/';
 
 export const SANDBOX_APP = path.join(ROOT, 'sandbox/src/App.tsx');
+export const SANDBOX_HERO = path.join(ROOT, 'sandbox/src/components/Hero.tsx');
 export const PLAYGROUND_APP = path.join(ROOT, 'examples/playground/src/App.tsx');
-export const PLAYGROUND_CARD = path.join(ROOT, 'examples/playground/src/components/Card.tsx');
+export const PLAYGROUND_CARD = path.join(ROOT, 'examples/playground/src/components/SizeCard.tsx');
 
 export const read = (file: string) => fs.readFileSync(file, 'utf-8');
 
