@@ -60,6 +60,8 @@ export interface UpdateResult {
   newCode?: string;
   mtime?: number;
   conflict?: boolean;
+  /** True when the edit was refused because it could not be applied safely. */
+  refused?: boolean;
   error?: string;
 }
 

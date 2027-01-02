@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   updateSourceFile,
+  restoreSourceFile,
   extractJSXSnippets,
   extractAIElementContext,
   resolveDesignHeuristic,
@@ -171,9 +172,9 @@ export async function handleFlimsyApiRequest(
       const data = await readJsonBody(req);
       const targets = Array.isArray(data.targets)
         ? data.targets.map((t: any) => ({
-            filePath: t.file,
+            filePath: t.file ?? t.filePath,
             line: Number(t.line),
-            column: Number(t.col || 0),
+            column: Number(t.col ?? t.column ?? 0),
           }))
         : [];
       const result = await extractJSXSnippets(targets, rootDir);
@@ -183,6 +184,66 @@ export async function handleFlimsyApiRequest(
       res.statusCode = 500;
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: false, snippets: [], error: err.message }));
+    }
+    return true;
+  }
+
+  // Writes file snapshots back to disk. Backs Undo/Redo of structural edits.
+  if (urlStr === '/__flimsy/api/restore' && req.method === 'POST') {
+    try {
+      const data = await readJsonBody(req);
+      const files: any[] = Array.isArray(data.files) ? data.files : [data];
+      const valid =
+        files.length > 0 &&
+        files.every((f) => f && typeof f.file === 'string' && f.file && typeof f.code === 'string');
+      res.setHeader('Content-Type', 'application/json');
+      if (!valid) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            success: false,
+            error: 'Expected { file, code } or { files: [{ file, code }] }.',
+          })
+        );
+        return true;
+      }
+      // Refuse the whole restore if any file no longer matches what the studio last wrote
+      for (const f of files) {
+        if (typeof f.expected !== 'string') continue;
+        let current: string | null = null;
+        try {
+          current = await fs.readFile(resolveSafeProjectPath(f.file, rootDir), 'utf-8');
+        } catch {
+          current = null;
+        }
+        if (current !== f.expected) {
+          res.end(
+            JSON.stringify({
+              success: false,
+              conflict: true,
+              error: `${path.basename(f.file)} changed on disk since this edit, so it was left untouched.`,
+            })
+          );
+          return true;
+        }
+      }
+      const results = [];
+      for (const f of files) {
+        results.push(await restoreSourceFile({ filePath: f.file, code: f.code, rootDir }));
+      }
+      const failed = results.find((r) => !r.success);
+      res.end(
+        JSON.stringify({
+          success: !failed,
+          results,
+          mtime: Math.max(0, ...results.map((r) => r.mtime || 0)) || Date.now(),
+          error: failed?.error,
+        })
+      );
+    } catch (err: any) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ success: false, error: err.message }));
     }
     return true;
   }

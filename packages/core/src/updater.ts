@@ -28,6 +28,35 @@ const JSX_VOID_TAGS = new Set([
   'wbr',
 ]);
 
+/** Thrown by applyAction when an edit cannot be applied without corrupting source. */
+class FlimsyRefusal extends Error {}
+
+const CLASS_HELPER_NAMES = new Set([
+  'cn',
+  'clsx',
+  'cx',
+  'classNames',
+  'classnames',
+  'twMerge',
+  'twJoin',
+]);
+
+function escapeJsxText(val: string): string {
+  return val
+    .replace(/&(?![a-zA-Z]+;|#\d+;)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\{/g, '&#123;')
+    .replace(/\}/g, '&#125;');
+}
+
+function isLiteralClassNode(node: any): boolean {
+  return (
+    node?.type === 'StringLiteral' ||
+    (node?.type === 'TemplateLiteral' && node.quasis?.length > 0)
+  );
+}
+
 function detectJsxClassAttrName(ast: any): 'class' | 'className' {
   let classCount = 0;
   let classNameCount = 0;
@@ -279,12 +308,24 @@ export async function updateSourceFile(
   }
 
   // Apply action(s)
-  if (options.actions && Array.isArray(options.actions)) {
-    for (const act of options.actions) {
-      applyAction(ast, targetElementNode, targetOpeningNode, targetPathNode, act);
+  try {
+    if (options.actions && Array.isArray(options.actions)) {
+      for (const act of options.actions) {
+        applyAction(ast, targetElementNode, targetOpeningNode, targetPathNode, act);
+      }
+    } else if (options.action) {
+      applyAction(ast, targetElementNode, targetOpeningNode, targetPathNode, options.action);
     }
-  } else if (options.action) {
-    applyAction(ast, targetElementNode, targetOpeningNode, targetPathNode, options.action);
+  } catch (err: any) {
+    if (err instanceof FlimsyRefusal) {
+      return {
+        success: false,
+        filePath: resolvedPath,
+        refused: true,
+        error: err.message,
+      };
+    }
+    throw err;
   }
 
   let newCode: string;
@@ -335,6 +376,43 @@ export async function updateSourceFile(
     newCode,
     mtime: newMtime,
   };
+}
+
+/**
+ * Writes a previously captured file snapshot back to disk (used by Undo/Redo of structural edits).
+ */
+export async function restoreSourceFile(options: {
+  filePath: string;
+  code: string;
+  rootDir?: string;
+}): Promise<UpdateResult> {
+  let resolvedPath: string;
+  try {
+    resolvedPath = resolveSafeProjectPath(options.filePath, options.rootDir);
+  } catch (err: any) {
+    return { success: false, filePath: options.filePath, error: err.message };
+  }
+  if (typeof options.code !== 'string') {
+    return { success: false, filePath: resolvedPath, error: 'Missing file content to restore.' };
+  }
+  try {
+    const oldCode = await fs.readFile(resolvedPath, 'utf-8');
+    await fs.writeFile(resolvedPath, options.code, 'utf-8');
+    const stats = await fs.stat(resolvedPath);
+    return {
+      success: true,
+      filePath: resolvedPath,
+      oldCode,
+      newCode: options.code,
+      mtime: stats.mtimeMs,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      filePath: resolvedPath,
+      error: `Failed to restore file ${resolvedPath}: ${err.message}`,
+    };
+  }
 }
 
 /**
@@ -428,9 +506,13 @@ function applyAction(
   action: UpdateAction
 ): void {
   if (action.type === 'delete-element') {
-    if (targetPathNode && typeof targetPathNode.remove === 'function') {
-      targetPathNode.remove();
+    const parentType = targetPathNode?.parent?.type;
+    if (parentType !== 'JSXElement' && parentType !== 'JSXFragment') {
+      throw new FlimsyRefusal(
+        'Cannot delete the root element of a component. Remove the component where it is used instead.'
+      );
     }
+    targetPathNode.remove();
     return;
   }
 
@@ -553,6 +635,12 @@ function applyAction(
   }
 
   if (action.type === 'duplicate-element') {
+    const dupParentType = targetPathNode?.parent?.type;
+    if (dupParentType !== 'JSXElement' && dupParentType !== 'JSXFragment') {
+      throw new FlimsyRefusal(
+        'Cannot duplicate the root element of a component. Duplicate the component where it is used instead.'
+      );
+    }
     if (targetPathNode && typeof targetPathNode.insertAfter === 'function') {
       try {
         const printed = recast.print(targetPathNode.node).code;
@@ -608,26 +696,39 @@ function applyAction(
   }
 
   if (action.type === 'update-text') {
-    // If element has JSXText child, update it
-    let foundText = false;
-    if (elementNode.children && elementNode.children.length > 0) {
-      for (const child of elementNode.children) {
-        if (child.type === 'JSXText') {
-          child.value = action.text;
-          if (child.extra) child.extra.raw = action.text;
-          foundText = true;
-          break;
-        }
-      }
-    }
+    const children: any[] = elementNode.children || [];
+    const textChild = children.find(
+      (child: any) => child.type === 'JSXText' && child.value.trim()
+    );
+    const escaped = escapeJsxText(action.text);
 
-    if (!foundText) {
-      // If no text child, replace or prepend child with new JSXText
-      const newTextNode = b.jsxText(action.text);
-      if (!elementNode.children) {
-        elementNode.children = [];
+    if (textChild) {
+      const raw: string = textChild.extra?.raw ?? textChild.value;
+      // Keep single-line padding (text next to expressions); collapse multi-line padding,
+      // which recast would otherwise re-indent badly.
+      const lead = /\n/.test(raw) ? '' : raw.match(/^\s*/)?.[0] ?? '';
+      const trail = /\n/.test(raw) ? '' : raw.match(/\s*$/)?.[0] ?? '';
+      textChild.value = lead + escaped.trim() + trail;
+      if (textChild.extra) textChild.extra.raw = textChild.value;
+    } else {
+      const hasDynamicChild = children.some(
+        (child: any) =>
+          (child.type === 'JSXExpressionContainer' &&
+            child.expression?.type !== 'JSXEmptyExpression') ||
+          child.type === 'JSXSpreadChild'
+      );
+      if (hasDynamicChild) {
+        throw new FlimsyRefusal(
+          'Cannot edit text that comes from a dynamic expression (for example a prop). Edit it where the value is defined.'
+        );
       }
-      elementNode.children.push(newTextNode);
+      if (children.some((child: any) => child.type === 'JSXElement' || child.type === 'JSXFragment')) {
+        throw new FlimsyRefusal('Cannot replace the text of an element that only contains child elements.');
+      }
+      if (openingNode.selfClosing) {
+        throw new FlimsyRefusal('Cannot set text on a self-closing element.');
+      }
+      elementNode.children = [b.jsxText(escaped)];
     }
   } else if (action.type === 'update-class') {
     // Support both React (`className`) and SolidJS / Preact / Qwik / Vue JSX (`class`)
@@ -679,6 +780,33 @@ function applyAction(
           firstQuasi.value.cooked = firstQuasi.value.raw;
         }
         // CallExpression: className={cn('p-4 bg-white', isSpecial && '...')} or clsx(base, 'p-4')
+        // Method call on a literal: className={`p-4 ${extra}`.trim()}
+        else if (
+          expr?.type === 'CallExpression' &&
+          expr.callee?.type === 'MemberExpression' &&
+          isLiteralClassNode(expr.callee.object)
+        ) {
+          const lit = expr.callee.object;
+          if (lit.type === 'StringLiteral') {
+            lit.value = reconcileClasses(
+              lit.value || '',
+              action.newClasses,
+              action.removeClasses,
+              action.mode
+            );
+            if (lit.extra) lit.extra.raw = JSON.stringify(lit.value);
+          } else {
+            const firstQuasi = lit.quasis[0];
+            const updated = reconcileClasses(
+              firstQuasi.value.raw || '',
+              action.newClasses,
+              action.removeClasses,
+              action.mode
+            );
+            firstQuasi.value.raw = updated ? updated + ' ' : '';
+            firstQuasi.value.cooked = firstQuasi.value.raw;
+          }
+        }
         else if (expr?.type === 'CallExpression' && Array.isArray(expr.arguments)) {
           const strArg = expr.arguments.find((arg: any) => arg?.type === 'StringLiteral');
           if (strArg) {
@@ -715,11 +843,24 @@ function applyAction(
                 action.removeClasses,
                 action.mode
               );
+              const calleeName =
+                expr.callee?.type === 'Identifier'
+                  ? expr.callee.name
+                  : expr.callee?.property?.name;
+              if (!CLASS_HELPER_NAMES.has(calleeName)) {
+                throw new FlimsyRefusal(
+                  'Cannot safely edit this dynamic className expression. Edit the class list in code.'
+                );
+              }
               if (cleaned) {
                 expr.arguments.unshift(b.stringLiteral(cleaned));
               }
             }
           }
+        } else {
+          throw new FlimsyRefusal(
+            'Cannot safely edit this dynamic className expression. Edit the class list in code.'
+          );
         }
       }
     } else {

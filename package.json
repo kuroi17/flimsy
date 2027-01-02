@@ -6,12 +6,13 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
+    "test:e2e": "pnpm -r run build && playwright test -c e2e/playwright.config.ts",
     "dev": "pnpm --filter playground dev"
   },
   "devDependencies": {
+    "@playwright/test": "1.49.1",
     "typescript": "^5.7.3",
     "vitest": "^3.0.5"
   },
   "packageManager": "pnpm@10.33.0"
 }
-

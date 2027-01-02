@@ -17,3 +17,7 @@ PRD.md
 
 # Local launch video exports
 *.mp4
+
+# Playwright output
+test-results
+playwright-report

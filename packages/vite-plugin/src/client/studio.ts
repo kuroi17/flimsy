@@ -92,9 +92,16 @@ function bootFlimsyStudio() {
   let isInsertPopoverOpen = false;
   let previewStateEls: HTMLElement[] = [];
 
-  // History buffer for Undo/Redo
-  let history = [];
-  let historyIdx = -1;
+  // History: one global command stack shared by every element.
+  // "style" commands hold in-browser class/text edits, "file" commands hold
+  // before/after file snapshots (structural edits and syncs).
+  let undoStack: any[] = [];
+  let redoStack: any[] = [];
+  let historyBusy = false;
+  const trackedEls = new Set<HTMLElement>();
+  const fileMtimes = new Map<string, number>();
+  // Classes a sibling instance had before a shared-scope preview was mirrored onto it
+  const mirrorBaselines = new Map<HTMLElement, string>();
 
   // --- Live Optimistic Tailwind CSS Preview Engine ---
   let liveStyleEl = document.getElementById("flimsy-live-preview");
@@ -171,87 +178,341 @@ function bootFlimsyStudio() {
         originalText: curText,
         pendingClasses: curClasses,
         pendingText: null,
+        committedClasses: curClasses,
+        committedText: curText,
+        callSite: null,
         fileMtime: 0,
       };
       targetStates.set(el, st);
+      trackedEls.add(el);
     }
     return st;
   }
 
-  function hasAnyUnsavedChanges() {
-    for (const el of selectedTargets) {
-      const st = targetStates.get(el);
-      if (!st) continue;
-      if (
-        st.pendingClasses !== st.originalClasses ||
-        (st.pendingText !== null && st.pendingText !== st.originalText)
-      ) {
-        return true;
-      }
-    }
+  function effectiveText(st) {
+    return st.pendingText !== null ? st.pendingText : st.originalText;
+  }
+
+  function isStateDirty(st) {
     return (
-      pendingClasses !== originalClasses ||
-      (pendingText !== null && pendingText !== originalText)
+      st.pendingClasses !== st.originalClasses ||
+      (st.pendingText !== null && st.pendingText !== st.originalText)
     );
   }
 
-  function pushHistory() {
-    if (selectedTargets.length === 0) return;
-    if (historyIdx < history.length - 1) {
-      history = history.slice(0, historyIdx + 1);
+  function getTrackedElements(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    for (const el of Array.from(trackedEls)) {
+      if (!el.isConnected) {
+        trackedEls.delete(el);
+        continue;
+      }
+      out.push(el);
     }
-    const snapshot = selectedTargets.map((el) => {
-      const st = getOrInitTargetState(el);
-      return { el, classes: st.pendingClasses, text: st.pendingText };
+    return out;
+  }
+
+  function getDirtyElements(): HTMLElement[] {
+    return getTrackedElements().filter((el) => {
+      const st = targetStates.get(el);
+      return st && isStateDirty(st);
     });
-    history.push(snapshot);
-    historyIdx = history.length - 1;
+  }
+
+  function hasAnyUnsavedChanges() {
+    return getDirtyElements().length > 0;
+  }
+
+  function sourceSelectorFor(file, line, col) {
+    return (
+      '[data-flimsy-file="' +
+      file +
+      '"][data-flimsy-line="' +
+      line +
+      '"][data-flimsy-col="' +
+      col +
+      '"]'
+    );
+  }
+
+  function elementLocator(el) {
+    const file = el.getAttribute("data-flimsy-file") || "";
+    const line = el.getAttribute("data-flimsy-line") || "";
+    const col = el.getAttribute("data-flimsy-col") || "";
+    const index = Array.from(
+      document.querySelectorAll(sourceSelectorFor(file, line, col)),
+    ).indexOf(el);
+    return { file, line, col, index: Math.max(0, index) };
+  }
+
+  // History entries outlive DOM nodes (HMR can replace them), so fall back to the source location.
+  function resolveHistoryElement(entry): HTMLElement | null {
+    if (entry.el && entry.el.isConnected) return entry.el;
+    const loc = entry.loc;
+    if (!loc || !loc.file) return null;
+    const matches = document.querySelectorAll<HTMLElement>(
+      sourceSelectorFor(loc.file, loc.line, loc.col),
+    );
+    return matches[loc.index] || null;
+  }
+
+  function suppressNextCanvasClick() {
+    marqueeSuppressClick = true;
+    setTimeout(() => {
+      marqueeSuppressClick = false;
+    }, 50);
+  }
+
+  function pushHistory(coalesceKey = "") {
+    const entries = [];
+    for (const el of getTrackedElements()) {
+      const st = targetStates.get(el);
+      if (!st) continue;
+      const text = effectiveText(st);
+      if (
+        st.pendingClasses === st.committedClasses &&
+        text === st.committedText
+      ) {
+        continue;
+      }
+      const mirror =
+        el === selectedTarget &&
+        editScope === "shared" &&
+        selectedTargets.length === 1 &&
+        sameSourceInstances.length > 1
+          ? sameSourceInstances.filter((sib) => sib !== el)
+          : [];
+      entries.push({
+        el,
+        loc: elementLocator(el),
+        before: { classes: st.committedClasses, text: st.committedText },
+        after: { classes: st.pendingClasses, text },
+        mirror,
+      });
+      st.committedClasses = st.pendingClasses;
+      st.committedText = text;
+    }
+    if (entries.length > 0) {
+      const now = Date.now();
+      const top = undoStack[undoStack.length - 1];
+      if (
+        coalesceKey &&
+        top &&
+        top.kind === "style" &&
+        top.coalesceKey === coalesceKey &&
+        now - top.at < 1000 &&
+        top.entries.length === 1 &&
+        entries.length === 1 &&
+        top.entries[0].el === entries[0].el
+      ) {
+        // Merge rapid keystrokes into one undo step
+        top.entries[0].after = entries[0].after;
+        top.at = now;
+      } else {
+        undoStack.push({ kind: "style", entries, coalesceKey, at: now });
+      }
+      redoStack = [];
+    }
     updateUndoRedoUI();
     renderDiff();
     updateSyncBadge();
   }
 
-  function undo() {
-    if (historyIdx > 0 && selectedTarget) {
-      historyIdx--;
-      applyHistorySnapshot(history[historyIdx]);
+  function recordFileCommand(label, files, states = []) {
+    const changed = files.filter((f) => f.before !== f.after);
+    if (changed.length === 0) return;
+    undoStack.push({ kind: "file", label, files: changed, states });
+    redoStack = [];
+    updateUndoRedoUI();
+  }
+
+  // Two hot updates a few ms apart can be applied out of order by the dev
+  // server client, leaving the page on the older version. Space writes out.
+  let lastFileWriteAt = 0;
+  const FILE_WRITE_GAP_MS = 200;
+  async function waitForWriteGap() {
+    const wait = lastFileWriteAt + FILE_WRITE_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+
+  function noteFileWrite(file, mtime) {
+    lastFileWriteAt = Date.now();
+    if (!file || !mtime) return;
+    fileMtimes.set(file, mtime);
+    if (
+      selectedTarget &&
+      selectedTarget.getAttribute("data-flimsy-file") === file
+    ) {
+      fileMtime = mtime;
     }
+  }
+
+  // HMR re-renders after a file write can reset unsaved previews; put them back.
+  function reapplyDirtyPreviews() {
+    for (const el of getDirtyElements()) {
+      if (el.isContentEditable) continue;
+      const st = targetStates.get(el);
+      if (el.className !== st.pendingClasses) {
+        ensurePreviewRulesForClasses(st.pendingClasses);
+        el.className = st.pendingClasses;
+      }
+      if (
+        st.pendingText !== null &&
+        st.pendingText !== st.originalText &&
+        el.children.length === 0 &&
+        el.innerText.trim() !== st.pendingText
+      ) {
+        el.innerText = st.pendingText;
+      }
+    }
+  }
+
+  function afterFileWrite() {
+    const settle = () => {
+      reapplyDirtyPreviews();
+      if (selectedTarget && !selectedTarget.isConnected) {
+        clearSelection();
+      } else {
+        renderFullLayersTree();
+        updateAllSelectionBoxes();
+      }
+      updateSyncBadge();
+    };
+    setTimeout(settle, 350);
+    setTimeout(settle, 1200);
+  }
+
+  function refreshInspectorFromState() {
+    if (selectedTarget) {
+      const primary = getOrInitTargetState(selectedTarget);
+      originalClasses = primary.originalClasses;
+      originalText = primary.originalText;
+      pendingClasses = primary.pendingClasses;
+      pendingText = primary.pendingText;
+      textInput.value = pendingText !== null ? pendingText : originalText;
+      classesRawInput.value = pendingClasses;
+      updateActiveSegmentedUI(pendingClasses);
+      updateAllSelectionBoxes();
+    }
+    updateUndoRedoUI();
+    renderDiff();
+    updateSyncBadge();
+  }
+
+  function applyStyleEntries(entries, side: "before" | "after") {
+    for (const entry of entries) {
+      const el = resolveHistoryElement(entry);
+      if (!el) continue;
+      const st = getOrInitTargetState(el);
+      const next = entry[side];
+      const prev = entry[side === "before" ? "after" : "before"];
+      st.pendingClasses = next.classes;
+      ensurePreviewRulesForClasses(next.classes);
+      el.className = next.classes;
+      for (const sib of entry.mirror || []) {
+        if (sib.isConnected) sib.className = next.classes;
+      }
+      if (next.text !== prev.text) {
+        st.pendingText = next.text === st.originalText ? null : next.text;
+        // Never rewrite the text of an element that has child elements
+        if (el.children.length === 0 && el.innerText.trim() !== next.text) {
+          el.innerText = next.text;
+        }
+      }
+      st.committedClasses = st.pendingClasses;
+      st.committedText = effectiveText(st);
+    }
+  }
+
+  async function restoreFileSnapshots(files, side: "before" | "after") {
+    const other = side === "before" ? "after" : "before";
+    try {
+      await waitForWriteGap();
+      const res = await fetch(API_BASE + "/__flimsy/api/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          files: files.map((f) => ({
+            file: f.file,
+            code: f[side],
+            expected: f[other],
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        showToast(data.error || "Could not restore the file.");
+        return false;
+      }
+      (data.results || []).forEach((r, i) => {
+        if (files[i]) noteFileWrite(files[i].file, r.mtime);
+      });
+      return true;
+    } catch {
+      showToast("Network error while restoring the file.");
+      return false;
+    }
+  }
+
+  async function stepHistory(direction: "undo" | "redo") {
+    const from = direction === "undo" ? undoStack : redoStack;
+    const to = direction === "undo" ? redoStack : undoStack;
+    const side = direction === "undo" ? "before" : "after";
+    if (historyBusy || from.length === 0) return;
+    const cmd = from[from.length - 1];
+
+    if (cmd.kind === "style") {
+      applyStyleEntries(cmd.entries, side);
+    } else {
+      historyBusy = true;
+      updateUndoRedoUI();
+      let ok = false;
+      try {
+        ok = await restoreFileSnapshots(cmd.files, side);
+      } catch {
+        ok = false;
+      } finally {
+        historyBusy = false;
+      }
+      if (!ok) {
+        updateUndoRedoUI();
+        return;
+      }
+      // A sync command also moves the "saved" baseline of the elements it wrote
+      for (const s of cmd.states || []) {
+        const el = resolveHistoryElement(s);
+        if (!el) continue;
+        const st = getOrInitTargetState(el);
+        const text = effectiveText(st);
+        st.originalClasses = s[side].classes;
+        st.originalText = s[side].text;
+        st.pendingText = text === st.originalText ? null : text;
+      }
+      afterFileWrite();
+      showToast(
+        (direction === "undo" ? "Undid " : "Redid ") +
+          cmd.label +
+          " in " +
+          cmd.files.map((f) => f.file.split("/").pop()).join(", "),
+      );
+    }
+
+    from.pop();
+    to.push(cmd);
+    refreshInspectorFromState();
+  }
+
+  // Steps run one at a time and in order, so a fast second Ctrl+Z is queued, not dropped
+  let historyQueue: Promise<void> = Promise.resolve();
+
+  function undo() {
+    historyQueue = historyQueue.then(() => stepHistory("undo"));
+    return historyQueue;
   }
 
   function redo() {
-    if (historyIdx < history.length - 1 && selectedTarget) {
-      historyIdx++;
-      applyHistorySnapshot(history[historyIdx]);
-    }
-  }
-
-  function applyHistorySnapshot(snapshot) {
-    if (!Array.isArray(snapshot) || !selectedTarget) return;
-    snapshot.forEach((entry) => {
-      const st = getOrInitTargetState(entry.el);
-      st.pendingClasses = entry.classes;
-      st.pendingText = entry.text;
-      ensurePreviewRulesForClasses(st.pendingClasses);
-      entry.el.className = st.pendingClasses;
-      if (entry.text !== null) {
-        entry.el.innerText = entry.text;
-      } else if (
-        entry.el === selectedTarget &&
-        st.originalText !== entry.el.innerText.trim()
-      ) {
-        entry.el.innerText = st.originalText;
-      }
-    });
-    const primary = getOrInitTargetState(selectedTarget);
-    pendingClasses = primary.pendingClasses;
-    pendingText = primary.pendingText;
-    textInput.value = pendingText !== null ? pendingText : originalText;
-    classesRawInput.value = pendingClasses;
-    updateActiveSegmentedUI(pendingClasses);
-    updateAllSelectionBoxes();
-    updateUndoRedoUI();
-    renderDiff();
-    updateSyncBadge();
+    historyQueue = historyQueue.then(() => stepHistory("redo"));
+    return historyQueue;
   }
 
   // --- Isolated Shadow DOM Root ---
@@ -470,10 +731,12 @@ function bootFlimsyStudio() {
   scopeSharedBtn.addEventListener("click", () => {
     if (editScope === "shared" || !selectedTarget) return;
     editScope = "shared";
+    getOrInitTargetState(selectedTarget).callSite = null;
     // Mirror current pendingClasses live onto all shared sibling instances
     for (const sib of sameSourceInstances) {
       if (sib !== selectedTarget) {
         ensurePreviewRulesForClasses(pendingClasses);
+        if (!mirrorBaselines.has(sib)) mirrorBaselines.set(sib, sib.className);
         sib.className = pendingClasses;
       }
     }
@@ -488,9 +751,11 @@ function bootFlimsyStudio() {
     editScope = "instance";
     // Restore sibling instances back to original classes so only this instance previews changes
     const st = getOrInitTargetState(selectedTarget);
+    st.callSite = activeCallSite;
     for (const sib of sameSourceInstances) {
-      if (sib !== selectedTarget) {
-        sib.className = st.originalClasses;
+      if (sib !== selectedTarget && mirrorBaselines.has(sib)) {
+        sib.className = mirrorBaselines.get(sib);
+        mirrorBaselines.delete(sib);
       }
     }
     updateScopeUI(
@@ -750,17 +1015,17 @@ function bootFlimsyStudio() {
   );
 
   function updateUndoRedoUI() {
-    undoBtn.disabled = historyIdx <= 0;
-    redoBtn.disabled = historyIdx >= history.length - 1;
+    undoBtn.disabled = historyBusy || undoStack.length === 0;
+    redoBtn.disabled = historyBusy || redoStack.length === 0;
   }
 
   function updateSyncBadge() {
-    const dirty = hasAnyUnsavedChanges();
-    const countLabel =
-      selectedTargets.length > 1 ? " (" + selectedTargets.length + ")" : "";
-    if (dirty) {
+    const dirtyCount = getDirtyElements().length;
+    const countLabel = dirtyCount > 1 ? " (" + dirtyCount + ")" : "";
+    if (dirtyCount > 0) {
       dockSyncBadge.className = "sync-status-badge dirty";
-      dockSyncBadge.querySelector(".text").textContent = "Unsaved (Shift+S)";
+      dockSyncBadge.querySelector(".text").textContent =
+        "Unsaved" + countLabel + " (Shift+S)";
       syncBtn.classList.add("dirty");
       syncBtn.textContent = "Sync to Code" + countLabel + " (Shift+S)";
     } else {
@@ -984,6 +1249,7 @@ function bootFlimsyStudio() {
       for (const sib of sameSourceInstances) {
         if (sib !== selectedTarget) {
           ensurePreviewRulesForClasses(primaryUpdated);
+          if (!mirrorBaselines.has(sib)) mirrorBaselines.set(sib, sib.className);
           sib.className = primaryUpdated;
         }
       }
@@ -1274,6 +1540,65 @@ function bootFlimsyStudio() {
     }
   }
 
+  function setSyncStatus(msg, color = "#52525b", hideAfterMs = 0) {
+    syncStatus.style.display = "block";
+    syncStatus.style.color = color;
+    syncStatus.textContent = msg;
+    if (hideAfterMs > 0) {
+      setTimeout(() => {
+        syncStatus.style.display = "none";
+      }, hideAfterMs);
+    }
+  }
+
+  function sourceLocOf(el) {
+    return {
+      file: el.getAttribute("data-flimsy-file") || "",
+      line: parseInt(el.getAttribute("data-flimsy-line") || "", 10),
+      col: parseInt(el.getAttribute("data-flimsy-col") || "0", 10),
+    };
+  }
+
+  // Structural edits write to disk at once, so each one records a file snapshot for Undo/Redo.
+  async function postStructuralEdit(label, loc, action) {
+    try {
+      await waitForWriteGap();
+      const res = await fetch(API_BASE + "/__flimsy/api/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          file: loc.file,
+          line: loc.line,
+          col: loc.col,
+          force: true,
+          action,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        noteFileWrite(loc.file, data.mtime);
+        if (
+          typeof data.oldCode === "string" &&
+          typeof data.newCode === "string"
+        ) {
+          recordFileCommand(label, [
+            { file: loc.file, before: data.oldCode, after: data.newCode },
+          ]);
+        }
+        afterFileWrite();
+      }
+      return data;
+    } catch {
+      return { success: false, error: "Network error. " + label + " failed." };
+    }
+  }
+
+  // Root elements of a component cannot be removed or cloned in place; act on the usage instead.
+  function componentCallSiteOf(el) {
+    const loc = sourceLocOf(el);
+    return resolveCallSiteFromFiber(findReactFiber(el), loc.file);
+  }
+
   async function insertNewElement(preset: "box" | "text" | "button" | "image") {
     const targetEl =
       selectedTarget ||
@@ -1294,49 +1619,24 @@ function bootFlimsyStudio() {
     if (!file || Number.isNaN(line)) return;
 
     setInsertPopoverOpen(false);
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent = "Inserting " + preset + "...";
-      dockSyncBadge.querySelector(".text").textContent =
-        "Inserting " + preset + "...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          force: true,
-          action: {
-            type: "insert-element",
-            preset,
-            position: insertPosition,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent =
-          "Inserted " + preset + " into " + file.split("/").pop();
-        dockSyncBadge.className = "sync-status-badge synced";
-        dockSyncBadge.querySelector(".text").textContent = "Inserted " + preset;
-        setTimeout(() => renderFullLayersTree(), 350);
-        setTimeout(() => {
-          renderFullLayersTree();
-          syncStatus.style.display = "none";
-          updateSyncBadge();
-        }, 1200);
-      } else {
-        syncStatus.style.color = "#991b1b";
-        syncStatus.textContent = data.error || "Insert failed.";
-        updateSyncBadge();
-      }
-    } catch {
-      syncStatus.style.color = "#991b1b";
-      syncStatus.textContent = "Network error inserting element.";
+    setSyncStatus("Inserting " + preset + "...");
+    dockSyncBadge.querySelector(".text").textContent =
+      "Inserting " + preset + "...";
+    const data = await postStructuralEdit(
+      "insert " + preset,
+      { file, line, col },
+      { type: "insert-element", preset, position: insertPosition },
+    );
+    if (data.success) {
+      setSyncStatus(
+        "Inserted " + preset + " into " + file.split("/").pop(),
+        "#15803d",
+        1200,
+      );
+      dockSyncBadge.className = "sync-status-badge synced";
+      dockSyncBadge.querySelector(".text").textContent = "Inserted " + preset;
+    } else {
+      setSyncStatus(data.error || "Insert failed.", "#991b1b");
       updateSyncBadge();
     }
   }
@@ -1467,49 +1767,25 @@ function bootFlimsyStudio() {
       !isTextElement(targetEl);
     const position = canPasteInside ? "inside" : "after";
 
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent =
-        "Pasting " +
-        copiedSnippets.length +
-        " element" +
-        (copiedSnippets.length > 1 ? "s" : "") +
-        "...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          action: {
-            type: "paste-elements",
-            snippets: copiedSnippets,
-            position,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent =
-          "Pasted " +
-          copiedSnippets.length +
-          " element" +
-          (copiedSnippets.length > 1 ? "s" : "") +
-          " to " +
-          file.split("/").pop();
-        setTimeout(() => {
-          syncStatus.style.display = "none";
-          renderFullLayersTree();
-        }, 1200);
-      } else {
-        syncStatus.style.color = "#991b1b";
-        syncStatus.textContent = data.error || "Paste failed.";
-      }
-    } catch {}
+    const countLabel =
+      copiedSnippets.length +
+      " element" +
+      (copiedSnippets.length > 1 ? "s" : "");
+    setSyncStatus("Pasting " + countLabel + "...");
+    const data = await postStructuralEdit(
+      "paste",
+      { file, line, col },
+      { type: "paste-elements", snippets: copiedSnippets, position },
+    );
+    if (data.success) {
+      setSyncStatus(
+        "Pasted " + countLabel + " to " + file.split("/").pop(),
+        "#15803d",
+        1200,
+      );
+    } else {
+      setSyncStatus(data.error || "Paste failed.", "#991b1b");
+    }
   }
 
   function toggleInspect(force?: boolean) {
@@ -1640,11 +1916,7 @@ function bootFlimsyStudio() {
 
   layersRefreshBtn.addEventListener("click", () => renderFullLayersTree());
 
-  textToolBtn.addEventListener("click", () => {
-    if (!selectedTarget) return;
-    selectedTarget.contentEditable = "true";
-    selectedTarget.focus();
-  });
+  textToolBtn.addEventListener("click", () => startTextTool());
 
   dockAiBtn.addEventListener("click", () => {
     if (!selectedTarget) return;
@@ -1837,6 +2109,19 @@ function bootFlimsyStudio() {
   }
 
   // --- Global Keyboard Shortcuts ---
+  const FREE_TEXT_FIELD_IDS = [
+    "flimsy-text-input",
+    "flimsy-classes-raw",
+    "flimsy-ai-input",
+    "flimsy-font-search",
+    "flimsy-modal-hex",
+  ];
+  const NATIVE_UNDO_FIELD_IDS = [
+    "flimsy-ai-input",
+    "flimsy-font-search",
+    "flimsy-modal-hex",
+  ];
+
   window.addEventListener("keydown", async (e) => {
     if (e.key === "Alt") {
       isAltPressed = true;
@@ -1851,20 +2136,53 @@ function bootFlimsyStudio() {
     }
 
     const typing = isTypingInField(e);
+    // Focus usually stays in an inspector field after an edit, so Undo/Redo/Sync
+    // must work from inside the Flimsy panel too.
+    const panelField = (
+      typing && e.composedPath().includes(container) ? shadow.activeElement : null
+    ) as HTMLElement | null;
+    const panelFieldId = panelField ? panelField.id : "";
+    const isFreeTextField =
+      Boolean(panelField) &&
+      (panelField.tagName === "TEXTAREA" ||
+        FREE_TEXT_FIELD_IDS.includes(panelFieldId));
+    const keepsNativeUndo =
+      Boolean(panelField) &&
+      (panelField.tagName === "TEXTAREA" ||
+        NATIVE_UNDO_FIELD_IDS.includes(panelFieldId));
+    const modKey = e.ctrlKey || e.metaKey;
 
     if (
-      ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) ||
-      (!typing &&
+      (modKey && (e.key === "s" || e.key === "S")) ||
+      ((!typing || (panelField && !isFreeTextField)) &&
         e.shiftKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
+        !modKey &&
         (e.key === "s" || e.key === "S"))
     ) {
-      if (isInspectActive && selectedTarget) {
+      if (isInspectActive) {
         e.preventDefault();
+        // Commit a value that is still being typed before writing
+        if (panelField) panelField.blur();
         await syncToCode();
         return;
       }
+    }
+
+    const isUndoKey = modKey && !e.shiftKey && (e.key === "z" || e.key === "Z");
+    const isRedoKey =
+      modKey &&
+      (e.key === "y" ||
+        e.key === "Y" ||
+        (e.shiftKey && (e.key === "z" || e.key === "Z")));
+    if (
+      isInspectActive &&
+      (isUndoKey || isRedoKey) &&
+      (!typing || (panelField && !keepsNativeUndo))
+    ) {
+      e.preventDefault();
+      if (isUndoKey) await undo();
+      else await redo();
+      return;
     }
 
     if (e.altKey && (e.key === "x" || e.key === "X" || e.code === "KeyX")) {
@@ -1936,9 +2254,14 @@ function bootFlimsyStudio() {
         setHandTool(false);
         return;
       }
-      if (e.key === "i" || e.key === "I") {
+      if (e.key === "i" || e.key === "I" || e.key === "+") {
         e.preventDefault();
         setInsertPopoverOpen(!isInsertPopoverOpen);
+        return;
+      }
+      if (e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        startTextTool();
         return;
       }
     }
@@ -2024,26 +2347,7 @@ function bootFlimsyStudio() {
       }
     }
 
-    if (
-      (e.ctrlKey || e.metaKey) &&
-      (e.key === "z" || e.key === "Z") &&
-      !e.shiftKey
-    ) {
-      if (isInspectActive && selectedTarget) {
-        e.preventDefault();
-        undo();
-      }
-    } else if (
-      (e.ctrlKey || e.metaKey) &&
-      (e.key === "y" ||
-        e.key === "Y" ||
-        (e.shiftKey && (e.key === "z" || e.key === "Z")))
-    ) {
-      if (isInspectActive && selectedTarget) {
-        e.preventDefault();
-        redo();
-      }
-    } else if ((e.ctrlKey || e.metaKey) && (e.key === "d" || e.key === "D")) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "d" || e.key === "D")) {
       if (isInspectActive && selectedTarget) {
         e.preventDefault();
         await duplicateSelectedElement();
@@ -2249,6 +2553,7 @@ function bootFlimsyStudio() {
     const onPadUp = () => {
       window.removeEventListener("pointermove", onPadMove);
       window.removeEventListener("pointerup", onPadUp);
+      suppressNextCanvasClick();
       if (lastAppliedCls) {
         pushHistory();
         showToast("Padding set to " + lastAppliedCls);
@@ -2439,6 +2744,7 @@ function bootFlimsyStudio() {
           }
           pushHistory();
         }
+        suppressNextCanvasClick();
       };
 
       window.addEventListener("pointermove", onPointerMove);
@@ -2480,6 +2786,7 @@ function bootFlimsyStudio() {
       isRotating = false;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      suppressNextCanvasClick();
       selectedTarget.style.transition = prevTransition;
       selectedTarget.style.transform = "";
 
@@ -2713,138 +3020,114 @@ function bootFlimsyStudio() {
 
   async function reparentElement(sourceEl, targetEl, position) {
     if (!sourceEl || !targetEl) return;
-    const file = sourceEl.getAttribute("data-flimsy-file");
-    const line = parseInt(sourceEl.getAttribute("data-flimsy-line"), 10);
-    const col = parseInt(sourceEl.getAttribute("data-flimsy-col"), 10);
-    const targetLine = parseInt(targetEl.getAttribute("data-flimsy-line"), 10);
-    const targetColumn = parseInt(targetEl.getAttribute("data-flimsy-col"), 10);
-
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent =
-        position === "inside" ? "Nesting layer..." : "Moving layer...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          action: {
-            type: "reparent-element",
-            targetLine,
-            targetColumn,
-            position,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent = "Hierarchy updated.";
-        setTimeout(() => {
-          syncStatus.style.display = "none";
-          renderFullLayersTree();
-        }, 900);
-      } else {
-        syncStatus.style.color = "#991b1b";
-        syncStatus.textContent = data.error || "Could not move layer.";
-      }
-    } catch {}
+    const targetLoc = sourceLocOf(targetEl);
+    setSyncStatus(position === "inside" ? "Nesting layer..." : "Moving layer...");
+    const data = await postStructuralEdit("move layer", sourceLocOf(sourceEl), {
+      type: "reparent-element",
+      targetLine: targetLoc.line,
+      targetColumn: targetLoc.col,
+      position,
+    });
+    if (data.success) {
+      setSyncStatus("Hierarchy updated.", "#15803d", 900);
+    } else {
+      setSyncStatus(data.error || "Could not move layer.", "#991b1b");
+    }
   }
 
   async function duplicateSelectedElement(target = selectedTarget) {
     if (!target) return;
-    const file = target.getAttribute("data-flimsy-file");
-    const line = parseInt(target.getAttribute("data-flimsy-line"), 10);
-    const col = parseInt(target.getAttribute("data-flimsy-col"), 10);
-
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent = "Duplicating...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          action: { type: "duplicate-element" },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent = "Duplicated.";
-        setTimeout(() => {
-          syncStatus.style.display = "none";
-        }, 1200);
+    setSyncStatus("Duplicating...");
+    let data = await postStructuralEdit("duplicate", sourceLocOf(target), {
+      type: "duplicate-element",
+    });
+    if (!data.success && data.refused) {
+      const cs = componentCallSiteOf(target);
+      if (cs) {
+        data = await postStructuralEdit("duplicate <" + cs.name + ">", cs, {
+          type: "duplicate-element",
+        });
       }
-    } catch {}
+    }
+    if (data.success) {
+      setSyncStatus("Duplicated.", "#15803d", 1200);
+    } else {
+      setSyncStatus(data.error || "Could not duplicate.", "#991b1b");
+    }
   }
 
   async function deleteSelectedElement(target = selectedTarget) {
     if (!target) return;
-    const file = target.getAttribute("data-flimsy-file");
-    const line = parseInt(target.getAttribute("data-flimsy-line"), 10);
-    const col = parseInt(target.getAttribute("data-flimsy-col"), 10);
-
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#991b1b";
-      syncStatus.textContent = "Deleting...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          action: { type: "delete-element" },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        clearSelection();
+    const loc = sourceLocOf(target);
+    const tagLabel =
+      "<" +
+      (target.getAttribute("data-flimsy-name") ||
+        target.tagName.toLowerCase()) +
+      ">";
+    const shortFile = loc.file.split("/").pop();
+    if (
+      !window.confirm(
+        "Delete " +
+          tagLabel +
+          " from " +
+          shortFile +
+          ":" +
+          loc.line +
+          "?\n\nThis edits the source file now. You can undo it with Ctrl+Z.",
+      )
+    ) {
+      return;
+    }
+    // Resolve the usage before the element disappears from the page
+    const cs = componentCallSiteOf(target);
+    setSyncStatus("Deleting...", "#991b1b");
+    let data = await postStructuralEdit("delete " + tagLabel, loc, {
+      type: "delete-element",
+    });
+    if (!data.success && data.refused && cs) {
+      const csFile = cs.file.split("/").pop();
+      if (
+        window.confirm(
+          tagLabel +
+            " is the root of the <" +
+            cs.name +
+            "> component and cannot be deleted on its own.\n\nDelete this <" +
+            cs.name +
+            " /> usage from " +
+            csFile +
+            ":" +
+            cs.line +
+            " instead?",
+        )
+      ) {
+        data = await postStructuralEdit("delete <" + cs.name + ">", cs, {
+          type: "delete-element",
+        });
+      } else {
+        syncStatus.style.display = "none";
+        return;
       }
-    } catch {}
+    }
+    if (data.success) {
+      setSyncStatus("Deleted " + tagLabel + ".", "#15803d", 1200);
+      if (selectedTargets.includes(target)) clearSelection();
+    } else {
+      setSyncStatus(data.error || "Could not delete.", "#991b1b");
+    }
   }
 
   async function reorderElement(target, direction) {
     if (!target) return;
-    const file = target.getAttribute("data-flimsy-file");
-    const line = parseInt(target.getAttribute("data-flimsy-line"), 10);
-    const col = parseInt(target.getAttribute("data-flimsy-col"), 10);
-
-    try {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent = "Reordering...";
-
-      const res = await fetch(API_BASE + "/__flimsy/api/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          file,
-          line,
-          col,
-          action: { type: "reorder-child", direction },
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent = "Reordered.";
-        setTimeout(() => {
-          syncStatus.style.display = "none";
-        }, 1200);
-      }
-    } catch {}
+    setSyncStatus("Reordering...");
+    const data = await postStructuralEdit("reorder", sourceLocOf(target), {
+      type: "reorder-child",
+      direction,
+    });
+    if (data.success) {
+      setSyncStatus("Reordered.", "#15803d", 1200);
+    } else {
+      setSyncStatus(data.error || "Could not reorder.", "#991b1b");
+    }
   }
 
   async function checkFileMtime(file, el) {
@@ -2855,6 +3138,7 @@ function bootFlimsyStudio() {
       const data = await res.json();
       if (data.success) {
         fileMtime = data.mtime;
+        fileMtimes.set(file, data.mtime);
         if (el) {
           const st = getOrInitTargetState(el);
           st.fileMtime = data.mtime;
@@ -2924,6 +3208,46 @@ function bootFlimsyStudio() {
   }
 
   // --- Element Selection (Single & Multi-Select + Smart Accordion Auto-Open) ---
+  function startInlineTextEdit(target) {
+    if (!target || target.isContentEditable) return;
+    target.contentEditable = "true";
+    target.focus();
+
+    const onKey = (ke) => {
+      if (ke.key === "Enter" && !ke.shiftKey) {
+        ke.preventDefault();
+        target.blur();
+      }
+    };
+    const onBlur = () => {
+      target.removeEventListener("blur", onBlur);
+      target.removeEventListener("keydown", onKey);
+      target.contentEditable = "false";
+      const newText = target.innerText.trim();
+      const st = getOrInitTargetState(target);
+      st.pendingText = newText === st.originalText ? null : newText;
+      if (target === selectedTarget) {
+        pendingText = st.pendingText;
+        textInput.value = newText;
+      }
+      pushHistory();
+    };
+    target.addEventListener("blur", onBlur);
+    target.addEventListener("keydown", onKey);
+  }
+
+  function startTextTool() {
+    if (!selectedTarget) {
+      showToast("Select a text element first, then press T");
+      return;
+    }
+    if (!isTextElement(selectedTarget)) {
+      showToast("The Text tool only edits text elements");
+      return;
+    }
+    startInlineTextEdit(selectedTarget);
+  }
+
   function selectElement(target, additive = false) {
     if (!target) return;
     if (selectedTarget && selectedTarget !== target) {
@@ -2955,13 +3279,6 @@ function bootFlimsyStudio() {
     pendingText = st.pendingText;
     pendingClasses = st.pendingClasses;
 
-    history = [
-      selectedTargets.map((el) => {
-        const s = getOrInitTargetState(el);
-        return { el, classes: s.pendingClasses, text: s.pendingText };
-      }),
-    ];
-    historyIdx = 0;
     updateUndoRedoUI();
     updateSyncBadge();
     updateAllSelectionBoxes();
@@ -3023,7 +3340,14 @@ function bootFlimsyStudio() {
         matchingElements.length > 1
           ? resolveCallSiteFromFiber(findReactFiber(selectedTarget), file)
           : null;
-      editScope = "shared";
+      // Keep an unsaved instance-scoped edit scoped to its instance when reselected
+      if (st.callSite && activeCallSite && isStateDirty(st)) {
+        st.callSite = activeCallSite;
+        editScope = "instance";
+      } else {
+        st.callSite = null;
+        editScope = "shared";
+      }
 
       if (matchingElements.length > 1) {
         instanceBadge.textContent = matchingElements.length + "x";
@@ -3444,29 +3768,7 @@ function bootFlimsyStudio() {
         e.stopPropagation();
         selectElement(target, false);
 
-        target.contentEditable = "true";
-        target.focus();
-
-        const onBlur = () => {
-          target.contentEditable = "false";
-          const newText = target.innerText.trim();
-          pendingText = newText;
-          const st = getOrInitTargetState(target);
-          st.pendingText = newText;
-          textInput.value = newText;
-          pushHistory();
-          target.removeEventListener("blur", onBlur);
-        };
-        target.addEventListener("blur", onBlur);
-
-        const onKey = (ke) => {
-          if (ke.key === "Enter" && !ke.shiftKey) {
-            ke.preventDefault();
-            target.blur();
-            target.removeEventListener("keydown", onKey);
-          }
-        };
-        target.addEventListener("keydown", onKey);
+        startInlineTextEdit(target);
       }
     },
     true,
@@ -3488,36 +3790,98 @@ function bootFlimsyStudio() {
   window.addEventListener("resize", syncViewportBoxes, { passive: true });
 
   // --- Compact Numeric Field & Select Handlers ---
-  function normalizeLengthToken(prefix, rawVal) {
+  const SIZE_KEYWORDS = ["auto", "full", "fit", "screen", "min", "max"];
+
+  // Returns a Tailwind class for a length field, or null when the value is
+  // empty, negative or not a length (the caller then restores the field).
+  function normalizeLengthToken(prefix, rawVal, keywords: string[] = []) {
     const val = rawVal.trim().toLowerCase();
     if (!val) return null;
-    if (["auto", "full", "fit", "screen"].includes(val))
-      return prefix + "-" + val;
-    if (/^\d+$/.test(val)) {
-      const px = parseInt(val, 10);
-      if (isSnapEnabled && px % 4 === 0 && TW_SPACING[String(px / 4)]) {
-        return prefix + "-" + px / 4;
+    if (keywords.includes(val)) return prefix + "-" + val;
+    if (/^\d+(\.\d+)?(px)?$/.test(val)) {
+      const px = parseFloat(val);
+      if (Number.isInteger(px)) {
+        if (isSnapEnabled && px % 4 === 0 && TW_SPACING[String(px / 4)]) {
+          return prefix + "-" + px / 4;
+        }
+        if (px === 0) return prefix + "-0";
+      } else if (!val.endsWith("px") && TW_SPACING[val]) {
+        return prefix + "-" + val;
       }
       return prefix + "-[" + px + "px]";
     }
-    if (/^\d+px$/.test(val)) {
-      const px = parseInt(val, 10);
-      if (isSnapEnabled && px % 4 === 0 && TW_SPACING[String(px / 4)]) {
-        return prefix + "-" + px / 4;
-      }
+    if (/^\d+(\.\d+)?(rem|em|%|vh|vw)$/.test(val)) {
       return prefix + "-[" + val + "]";
     }
-    if (TW_SPACING[val]) return prefix + "-" + val;
-    return prefix + "-[" + val + "]";
+    if (keywords.length > 0 && /^[1-9]\d?\/[1-9]\d?$/.test(val)) {
+      return prefix + "-" + val;
+    }
+    return null;
+  }
+
+  function applyLengthField(input, prefix, label, keywords: string[] = []) {
+    if (!input.value.trim()) return null;
+    const cls = normalizeLengthToken(prefix, input.value, keywords);
+    if (!cls) {
+      showToast(
+        label + " must be a positive number such as 16 or 16px. Value ignored.",
+      );
+      updateActiveSegmentedUI(pendingClasses);
+    }
+    return cls;
+  }
+
+  const RADIUS_PX_SCALE = {
+    2: "sm",
+    4: "",
+    6: "md",
+    8: "lg",
+    12: "xl",
+    16: "2xl",
+    24: "3xl",
+  };
+
+  // prefix is "rounded" or a corner such as "rounded-tl"
+  function radiusClassFor(prefix, rawVal) {
+    const val = rawVal.trim().toLowerCase();
+    if (!val) return null;
+    if (val === "none") return prefix + "-none";
+    if (["sm", "md", "lg", "xl", "2xl", "3xl", "full"].includes(val)) {
+      return prefix + "-" + val;
+    }
+    if (/^\d+(\.\d+)?(px)?$/.test(val)) {
+      const px = parseFloat(val);
+      if (px === 0) return prefix + "-none";
+      if (isSnapEnabled && px in RADIUS_PX_SCALE) {
+        const step = RADIUS_PX_SCALE[px];
+        return step ? prefix + "-" + step : prefix;
+      }
+      return prefix + "-[" + px + "px]";
+    }
+    if (/^\d+(\.\d+)?(rem|em|%)$/.test(val)) return prefix + "-[" + val + "]";
+    return null;
+  }
+
+  function applyRadiusField(input, prefix) {
+    if (!input.value.trim()) return;
+    const cls = radiusClassFor(prefix, input.value);
+    if (cls) {
+      applyOptimisticClass(cls);
+    } else {
+      showToast(
+        "Radius must be a positive number such as 8 or 8px. Value ignored.",
+      );
+      updateActiveSegmentedUI(pendingClasses);
+    }
   }
 
   widthInput.addEventListener("change", () => {
-    const cls = normalizeLengthToken("w", widthInput.value);
+    const cls = applyLengthField(widthInput, "w", "Width", SIZE_KEYWORDS);
     if (cls) applyOptimisticClass(cls);
   });
 
   heightInput.addEventListener("change", () => {
-    const cls = normalizeLengthToken("h", heightInput.value);
+    const cls = applyLengthField(heightInput, "h", "Height", SIZE_KEYWORDS);
     if (cls) applyOptimisticClass(cls);
   });
 
@@ -3548,7 +3912,7 @@ function bootFlimsyStudio() {
   });
 
   gapInput.addEventListener("change", () => {
-    const cls = normalizeLengthToken("gap", gapInput.value);
+    const cls = applyLengthField(gapInput, "gap", "Gap");
     if (!cls) return;
     if (
       selectedTarget &&
@@ -3562,33 +3926,13 @@ function bootFlimsyStudio() {
   });
 
   padInput.addEventListener("change", () => {
-    const cls = normalizeLengthToken("p", padInput.value);
+    const cls = applyLengthField(padInput, "p", "Padding");
     if (cls) applyOptimisticClass(cls);
   });
 
-  radiusInput.addEventListener("change", () => {
-    const val = radiusInput.value.trim().toLowerCase();
-    if (!val) return;
-    if (val === "0" || val === "0px" || val === "none")
-      return applyOptimisticClass("rounded-none");
-    if (["sm", "md", "lg", "xl", "2xl", "3xl", "full"].includes(val))
-      return applyOptimisticClass("rounded-" + val);
-    const px = parseInt(val, 10);
-    if (!Number.isNaN(px)) {
-      const map = {
-        2: "rounded-sm",
-        4: "rounded",
-        6: "rounded-md",
-        8: "rounded-lg",
-        12: "rounded-xl",
-        16: "rounded-2xl",
-        24: "rounded-3xl",
-      };
-      if (isSnapEnabled && map[px]) return applyOptimisticClass(map[px]);
-      return applyOptimisticClass("rounded-[" + px + "px]");
-    }
-    applyOptimisticClass("rounded-[" + val + "]");
-  });
+  radiusInput.addEventListener("change", () =>
+    applyRadiusField(radiusInput, "rounded"),
+  );
 
   sizeInput.addEventListener("change", () => {
     const val = sizeInput.value.trim().toLowerCase();
@@ -3632,7 +3976,7 @@ function bootFlimsyStudio() {
     st.pendingText = pendingText;
     selectedTarget.innerText = textInput.value;
     updateAllSelectionBoxes();
-    pushHistory();
+    pushHistory("text");
   });
 
   classesRawInput.addEventListener("input", () => {
@@ -3644,7 +3988,7 @@ function bootFlimsyStudio() {
     st.pendingClasses = pendingClasses;
     updateActiveSegmentedUI(pendingClasses);
     updateAllSelectionBoxes();
-    pushHistory();
+    pushHistory("classes");
   });
 
   panel.querySelectorAll(".seg-btn").forEach((btn) => {
@@ -3686,9 +4030,9 @@ function bootFlimsyStudio() {
         body: JSON.stringify({
           targets: [
             {
-              filePath,
+              file: filePath,
               line: parseInt(line, 10),
-              column: parseInt(column || "0", 10),
+              col: parseInt(column || "0", 10),
             },
           ],
         }),
@@ -4144,38 +4488,23 @@ function bootFlimsyStudio() {
 
   ["pad-top", "pad-right", "pad-bottom", "pad-left"].forEach((id, idx) => {
     const input = panel.querySelector("#" + id) as HTMLInputElement | null;
-    const prefixes = ["pt-", "pr-", "pb-", "pl-"];
+    const prefixes = ["pt", "pr", "pb", "pl"];
     if (input) {
+      // Same px-to-scale conversion as the linked Pad field (8 -> pt-2)
       input.addEventListener("change", () => {
-        const val = input.value.trim();
-        if (val) {
-          const cls = /^\d+$/.test(val)
-            ? prefixes[idx] + val
-            : prefixes[idx] + "[" + val + "]";
-          applyOptimisticClass(cls);
-        }
+        const cls = applyLengthField(input, prefixes[idx], "Padding");
+        if (cls) applyOptimisticClass(cls);
       });
     }
   });
 
   ["rad-tl", "rad-tr", "rad-br", "rad-bl"].forEach((id, idx) => {
     const input = panel.querySelector("#" + id) as HTMLInputElement | null;
-    const prefixes = [
-      "rounded-tl-",
-      "rounded-tr-",
-      "rounded-br-",
-      "rounded-bl-",
-    ];
+    const prefixes = ["rounded-tl", "rounded-tr", "rounded-br", "rounded-bl"];
     if (input) {
-      input.addEventListener("change", () => {
-        const val = input.value.trim();
-        if (val) {
-          const cls = /^\d+px$/.test(val)
-            ? prefixes[idx] + "[" + val + "]"
-            : prefixes[idx] + val;
-          applyOptimisticClass(cls);
-        }
-      });
+      input.addEventListener("change", () =>
+        applyRadiusField(input, prefixes[idx]),
+      );
     }
   });
 
@@ -4311,10 +4640,31 @@ function bootFlimsyStudio() {
     if (selectedTargets.length === 0) return;
     for (const el of selectedTargets) {
       const st = getOrInitTargetState(el);
+      const hadTextEdit =
+        st.pendingText !== null && st.pendingText !== st.originalText;
       st.pendingClasses = st.originalClasses;
       st.pendingText = null;
       el.className = st.originalClasses;
-      if (el === selectedTarget) el.innerText = st.originalText;
+      // Only text leaves get their text restored; containers keep their children
+      if (
+        hadTextEdit &&
+        el.children.length === 0 &&
+        el.innerText.trim() !== st.originalText
+      ) {
+        el.innerText = st.originalText;
+      }
+    }
+    if (
+      editScope === "shared" &&
+      selectedTargets.length === 1 &&
+      sameSourceInstances.length > 1
+    ) {
+      for (const sib of sameSourceInstances) {
+        if (sib !== selectedTarget && mirrorBaselines.has(sib)) {
+          sib.className = mirrorBaselines.get(sib);
+          mirrorBaselines.delete(sib);
+        }
+      }
     }
     pendingClasses = originalClasses;
     pendingText = null;
@@ -4323,16 +4673,8 @@ function bootFlimsyStudio() {
     updateActiveSegmentedUI(originalClasses);
     syncColorTriggerFromSelected();
     updateAllSelectionBoxes();
-    history = [
-      selectedTargets.map((el) => {
-        const s = getOrInitTargetState(el);
-        return { el, classes: s.pendingClasses, text: s.pendingText };
-      }),
-    ];
-    historyIdx = 0;
-    updateUndoRedoUI();
-    renderDiff();
-    updateSyncBadge();
+    // Reset is itself an undoable step
+    pushHistory();
     syncStatus.style.display = "block";
     syncStatus.style.color = "#52525b";
     syncStatus.textContent = "Changes reset.";
@@ -4343,67 +4685,57 @@ function bootFlimsyStudio() {
 
   // --- Exact Class Diff Helper ---
   // --- Manual Sync Action (Shift+S / Ctrl+S / Button Click) ---
-  async function syncToCode() {
-    if (!selectedTarget || selectedTargets.length === 0) return;
-
+  async function syncToCode(force = false) {
+    // Sync every element with unsaved edits, not just the current selection
     const dirtyUpdates = [];
-    for (const el of selectedTargets) {
+    for (const el of getDirtyElements()) {
       const st = getOrInitTargetState(el);
       const actions = [];
-      if (st.pendingText !== null && st.pendingText !== st.originalText) {
+      const textDirty =
+        st.pendingText !== null && st.pendingText !== st.originalText;
+      const useCallSite = Boolean(st.callSite) && !textDirty;
+      if (textDirty) {
         actions.push({ type: "update-text", text: st.pendingText });
       }
       if (st.pendingClasses !== st.originalClasses) {
-        if (
-          editScope === "instance" &&
-          activeCallSite &&
-          selectedTargets.length === 1
-        ) {
+        if (useCallSite) {
           const overrideAct = buildInstanceOverrideAction(
             st.originalClasses,
             st.pendingClasses,
           );
-          if (overrideAct.newClasses) {
-            actions.push(overrideAct);
-          }
+          if (overrideAct.newClasses) actions.push(overrideAct);
         } else {
           actions.push(
             buildClassUpdateAction(st.originalClasses, st.pendingClasses),
           );
         }
       }
-      if (actions.length > 0) {
-        const useCallSite =
-          editScope === "instance" &&
-          activeCallSite &&
-          selectedTargets.length === 1 &&
-          actions.every((a) => a.type === "update-class");
-        dirtyUpdates.push({
-          el,
-          st,
-          file: useCallSite
-            ? activeCallSite!.file
-            : el.getAttribute("data-flimsy-file"),
-          line: useCallSite
-            ? activeCallSite!.line
-            : parseInt(el.getAttribute("data-flimsy-line"), 10),
-          col: useCallSite
-            ? activeCallSite!.col
-            : parseInt(el.getAttribute("data-flimsy-col"), 10),
-          actions,
-        });
-      }
+      if (actions.length === 0) continue;
+      const loc = useCallSite ? st.callSite : sourceLocOf(el);
+      dirtyUpdates.push({
+        el,
+        st,
+        loc: elementLocator(el),
+        file: loc.file,
+        line: loc.line,
+        col: loc.col,
+        actions,
+      });
     }
 
     if (dirtyUpdates.length === 0) {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#52525b";
-      syncStatus.textContent = "No changes to sync.";
-      setTimeout(() => {
-        syncStatus.style.display = "none";
-      }, 1200);
+      setSyncStatus("No changes to sync.", "#52525b", 1200);
       return;
     }
+
+    // Write bottom-up inside each file so an edit never shifts a later target
+    dirtyUpdates.sort((a, b) =>
+      a.file !== b.file
+        ? a.file < b.file
+          ? -1
+          : 1
+        : b.line - a.line || b.col - a.col,
+    );
 
     syncBtn.disabled = true;
     syncBtn.textContent = "Syncing...";
@@ -4426,100 +4758,116 @@ function bootFlimsyStudio() {
             line: dirtyUpdates[0].line,
             col: dirtyUpdates[0].col,
             actions: dirtyUpdates[0].actions,
-            expectedMtime:
-              dirtyUpdates[0].st.fileMtime || fileMtime || undefined,
+            expectedMtime: force
+              ? undefined
+              : fileMtimes.get(dirtyUpdates[0].file) || undefined,
+            force,
           };
 
+      await waitForWriteGap();
       const res = await fetch(API_BASE + "/__flimsy/api/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      const results = isBatch ? data.results || [] : [data];
 
-      if (data.success) {
-        for (const u of dirtyUpdates) {
-          u.st.originalClasses = u.st.pendingClasses;
-          if (u.st.pendingText !== null) u.st.originalText = u.st.pendingText;
-          u.st.pendingText = null;
-          u.st.fileMtime = data.mtime || u.st.fileMtime;
+      const fileSnapshots = new Map();
+      const syncedStates = [];
+      let failed = 0;
+      let firstError = "";
+      dirtyUpdates.forEach((u, i) => {
+        const r = results[i];
+        if (!r || !r.success) {
+          failed++;
+          if (!firstError) firstError = (r && r.error) || data.error || "";
+          return;
         }
-        const primarySt = getOrInitTargetState(selectedTarget);
-        originalClasses = primarySt.originalClasses;
-        originalText = primarySt.originalText;
-        pendingClasses = primarySt.pendingClasses;
-        pendingText = primarySt.pendingText;
-        fileMtime = data.mtime || fileMtime;
+        noteFileWrite(u.file, r.mtime);
+        if (typeof r.oldCode === "string" && typeof r.newCode === "string") {
+          const snap = fileSnapshots.get(u.file);
+          if (snap) snap.after = r.newCode;
+          else {
+            fileSnapshots.set(u.file, {
+              file: u.file,
+              before: r.oldCode,
+              after: r.newCode,
+            });
+          }
+        }
+        const text = effectiveText(u.st);
+        syncedStates.push({
+          el: u.el,
+          loc: u.loc,
+          before: { classes: u.st.originalClasses, text: u.st.originalText },
+          after: { classes: u.st.pendingClasses, text },
+        });
+        u.st.originalClasses = u.st.pendingClasses;
+        u.st.originalText = text;
+        u.st.pendingText = null;
+        u.st.callSite = null;
+        u.st.fileMtime = r.mtime || u.st.fileMtime;
+      });
+      const synced = dirtyUpdates.length - failed;
 
-        history = [
-          selectedTargets.map((el) => {
-            const s = getOrInitTargetState(el);
-            return { el, classes: s.pendingClasses, text: s.pendingText };
-          }),
-        ];
-        historyIdx = 0;
-        updateUndoRedoUI();
-        renderDiff();
+      if (synced > 0) {
+        mirrorBaselines.clear();
+        // The sync joins the undo stack, so Undo can also revert the file
+        recordFileCommand(
+          "sync",
+          Array.from(fileSnapshots.values()),
+          syncedStates,
+        );
+        afterFileWrite();
+      }
+      syncBtn.disabled = false;
+      refreshInspectorFromState();
 
-        syncStatus.style.display = "block";
-        syncStatus.style.color = "#15803d";
-        syncStatus.textContent = isBatch
-          ? "Synced " + dirtyUpdates.length + " elements"
-          : "Synced to " +
-            dirtyUpdates[0].file.split("/").pop() +
-            ":" +
-            dirtyUpdates[0].line;
+      if (failed === 0) {
+        setSyncStatus(
+          isBatch
+            ? "Synced " + synced + " elements"
+            : "Synced to " +
+                dirtyUpdates[0].file.split("/").pop() +
+                ":" +
+                dirtyUpdates[0].line,
+          "#15803d",
+        );
         dockSyncBadge.className = "sync-status-badge synced";
         dockSyncBadge.querySelector(".text").textContent = "Synced";
         syncBtn.textContent = "In Sync";
-        syncBtn.disabled = false;
         setTimeout(() => {
           updateSyncBadge();
           syncStatus.style.display = "none";
         }, 1600);
       } else if (data.conflict && !isBatch) {
-        const u = dirtyUpdates[0];
-        syncStatus.style.display = "block";
-        syncStatus.style.color = "#b45309";
-        syncStatus.textContent = "Conflict: " + data.error;
+        setSyncStatus("Conflict: " + data.error, "#b45309");
         syncBtn.textContent = "Force Overwrite";
-        syncBtn.disabled = false;
-        const onForce = async () => {
-          syncBtn.removeEventListener("click", onForce);
-          await fetch(API_BASE + "/__flimsy/api/update", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              file: u.file,
-              line: u.line,
-              col: u.col,
-              actions: u.actions,
-              force: true,
-            }),
-          });
-          u.st.originalClasses = u.st.pendingClasses;
-          originalClasses = u.st.originalClasses;
-          syncBtn.textContent = "Overwritten";
-          updateSyncBadge();
-        };
-        syncBtn.addEventListener("click", onForce, { once: true });
+        forceNextSync = true;
       } else {
-        syncStatus.style.display = "block";
-        syncStatus.style.color = "#991b1b";
-        syncStatus.textContent = "Error: " + (data.error || "Sync failed");
+        setSyncStatus(
+          (synced > 0
+            ? "Synced " + synced + ", " + failed + " not synced: "
+            : "Error: ") + (firstError || "Sync failed"),
+          "#991b1b",
+        );
         syncBtn.textContent = "Retry Sync (Shift+S)";
-        syncBtn.disabled = false;
       }
     } catch (err) {
-      syncStatus.style.display = "block";
-      syncStatus.style.color = "#991b1b";
-      syncStatus.textContent = "Network error syncing.";
+      setSyncStatus("Network error syncing.", "#991b1b");
       syncBtn.textContent = "Retry Sync (Shift+S)";
       syncBtn.disabled = false;
+      dockSyncBadge.querySelector(".text").textContent = "Sync failed";
     }
   }
 
-  syncBtn.addEventListener("click", () => syncToCode());
+  let forceNextSync = false;
+  syncBtn.addEventListener("click", () => {
+    const force = forceNextSync;
+    forceNextSync = false;
+    syncToCode(force);
+  });
 }
 
 bootFlimsyStudio();
